@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "pjb_client",
+  "version": "${version}",
+  "name": "PyJavaBridge Client Mod",
+  "description": "Client capability bridge for PyJavaBridge.",
+  "authors": [
+    "Omena0"
+  ],
+  "contact": {
+    "sources": "https://github.com/Omena0/PyJavaBridge"
+  },
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.pyjavabridge.client.PjbClientMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=21"
+  }
+}

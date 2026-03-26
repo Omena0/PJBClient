@@ -1,0 +1,167 @@
+plugins {
+    id 'fabric-loom' version '1.14.10'
+    id 'maven-publish'
+    id 'com.gradleup.shadow' version '9.0.0-beta12'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+configurations {
+    shade
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // Compile against msgpack; include it in the final shaded artifact via
+    // the dedicated `shade` configuration so we don't accidentally
+    // repack other transitive content from Fabric API.
+    compileOnly 'org.msgpack:msgpack-core:0.9.8'
+    shade 'org.msgpack:msgpack-core:0.9.8'
+    // Ensure msgpack is available on the runtime classpath during dev runs.
+    runtimeOnly 'org.msgpack:msgpack-core:0.9.8'
+}
+
+sourceSets {
+    main {
+        java {
+            srcDirs = ['src/main/java', 'src/capabilities']
+        }
+    }
+}
+
+def mcVersion = (project.findProperty('mcVersion') ?: project.minecraft_version).toString()
+def modVersion = (project.findProperty('modVersion') ?: project.mod_version).toString()
+
+tasks.processResources {
+    inputs.property 'version', modVersion
+    inputs.property 'minecraft_version', mcVersion
+
+    filesMatching('fabric.mod.json') {
+        expand(
+            version: modVersion,
+            minecraft_version: mcVersion,
+        )
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+// Produce a small shaded jar that contains only msgpack and very little else.
+shadowJar {
+    // Only include artifacts from the `shade` configuration.
+    configurations = [project.configurations.shade]
+    archiveClassifier.set('')
+    archiveFileName = "pjb_client-${mcVersion}-${modVersion}.jar"
+    // Keep msgpack's original package (org.msgpack) to avoid runtime
+    // mismatches with code that references it directly.
+    // Exclude access wideners and large native assets which must not be
+    // repackaged into the mod.
+    exclude '**/*.accesswidener'
+    exclude 'META-INF/jars/**'
+    exclude '**/*.so'
+    exclude '**/*.dll'
+    exclude '**/*.dylib'
+    exclude 'com/sun/jna/**'
+}
+
+// Ensure Loom remap uses the shaded jar as the remap input.
+tasks.named('remapJar') {
+    dependsOn tasks.named('shadowJar')
+    doFirst {
+        def shadowFile = tasks.named('shadowJar').get().archiveFile.get().asFile
+        def devDir = layout.buildDirectory.dir('devlibs').get().asFile
+        devDir.mkdirs()
+        def targetName = "pjb_client-${modVersion}-dev.jar"
+        copy {
+            from shadowFile
+            into devDir
+            rename { targetName }
+        }
+    }
+}
+
+tasks.register('copyDistJar', Copy) {
+    dependsOn tasks.named('remapJar')
+    from tasks.named('remapJar').flatMap { it.archiveFile }
+    into layout.projectDirectory.dir("dist/${modVersion}")
+    rename { "pjb_client-${mcVersion}-${modVersion}.jar" }
+}
+
+tasks.register('deployToMinecraft', Copy) {
+    dependsOn tasks.named('remapJar')
+    def modsDir = System.getProperty('user.home') + "/.minecraft/mods"
+    def jarName = "pjb_client-${mcVersion}-${modVersion}.jar"
+    from tasks.named('remapJar').flatMap { it.archiveFile }
+    into modsDir
+    rename { jarName }
+    doFirst {
+        file(modsDir).mkdirs()
+        def oldJars = file(modsDir).listFiles()?.findAll { it.name.startsWith("pjb_client-") && it.name != jarName } ?: []
+        oldJars.each { it.delete() }
+    }
+}
+
+tasks.named('build') {
+    finalizedBy tasks.named('copyDistJar'), tasks.named('deployToMinecraft')
+}
+
+tasks.register('buildClientForMcVersion') {
+    doLast {
+        println("Use: ./gradlew -PmcVersion=<ver> -PmodVersion=<ver> :client_mod:build")
+    }
+}
+
+// Allow enabling a JVM debug port for the runClient task via -PdebugPort
+// Usage: ./gradlew :client_mod:runClient -PdebugPort=40295
+tasks.named('runClient') {
+    doFirst {
+        if (project.hasProperty('debugPort')) {
+            def port = project.property('debugPort').toString()
+            jvmArgs = (jvmArgs == null) ? [] : jvmArgs
+            jvmArgs += "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=${port}"
+            println "Enabling JDWP debug agent on port ${port} for runClient"
+        }
+    }
+}
+
+tasks.register('buildClientAll') {
+    doLast {
+        def versions = (project.findProperty('enabled_mc_versions') ?: project.minecraft_version)
+        println("Configured client MC versions: ${versions}")
+    }
+
+}
+
+// Optional: allow auto-joining a multiplayer server via Minecraft's Quick Play on runClient.
+// Usage: ./gradlew :client_mod:runClient -PquickPlayMultiplayer=host:port
+def qpAddress = project.findProperty('quickPlayMultiplayer')
+if (qpAddress != null && qpAddress.toString().trim()) {
+    tasks.named('runClient') {
+        doFirst {
+            println "Quick Play: auto-joining ${qpAddress}"
+        }
+        args('--quickPlayMultiplayer', qpAddress.toString())
+    }
+}
