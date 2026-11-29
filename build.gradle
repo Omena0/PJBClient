@@ -2,6 +2,7 @@ plugins {
     id 'fabric-loom' version '1.14.10'
     id 'maven-publish'
     id 'com.gradleup.shadow' version '9.0.0-beta12'
+    id 'jacoco'
 }
 
 version = project.mod_version
@@ -44,6 +45,11 @@ dependencies {
     runtimeOnly 'com.caoccao.javet:javet-v8-linux-x86_64:6.0.2'
     runtimeOnly 'com.caoccao.javet:javet-v8-windows-x86_64:6.0.2'
     runtimeOnly 'com.caoccao.javet:javet-v8-linux-arm64:6.0.2'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'
+    testImplementation 'org.msgpack:msgpack-core:0.9.8'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.10.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.0'
 }
 
 sourceSets {
@@ -77,6 +83,10 @@ java {
     withSourcesJar()
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
 }
 
 // Produce a small shaded jar that contains only msgpack and very little else.
