@@ -39,6 +39,10 @@ public final class FrameCodec {
     }
 
     public static Frame decode(byte[] bytes) throws IOException {
+        if (bytes == null || bytes.length < 14) {
+            throw new IOException("Frame too short");
+        }
+
         ByteBuffer buffer = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN);
 
         int magic = buffer.getShort() & 0xFFFF;

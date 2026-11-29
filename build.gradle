@@ -33,6 +33,17 @@ dependencies {
     shade 'org.msgpack:msgpack-core:0.9.8'
     // Ensure msgpack is available on the runtime classpath during dev runs.
     runtimeOnly 'org.msgpack:msgpack-core:0.9.8'
+
+    // Javet V8 sandbox for untrusted JS/WASM execution
+    compileOnly 'com.caoccao.javet:javet:6.0.2'
+    shade 'com.caoccao.javet:javet:6.0.2'
+    shade 'com.caoccao.javet:javet-v8-linux-x86_64:6.0.2'
+    shade 'com.caoccao.javet:javet-v8-windows-x86_64:6.0.2'
+    shade 'com.caoccao.javet:javet-v8-linux-arm64:6.0.2'
+    runtimeOnly 'com.caoccao.javet:javet:6.0.2'
+    runtimeOnly 'com.caoccao.javet:javet-v8-linux-x86_64:6.0.2'
+    runtimeOnly 'com.caoccao.javet:javet-v8-windows-x86_64:6.0.2'
+    runtimeOnly 'com.caoccao.javet:javet-v8-linux-arm64:6.0.2'
 }
 
 sourceSets {
@@ -76,13 +87,9 @@ shadowJar {
     archiveFileName = "pjb_client-${mcVersion}-${modVersion}.jar"
     // Keep msgpack's original package (org.msgpack) to avoid runtime
     // mismatches with code that references it directly.
-    // Exclude access wideners and large native assets which must not be
-    // repackaged into the mod.
+    // Exclude access wideners which must not be repackaged into the mod.
     exclude '**/*.accesswidener'
     exclude 'META-INF/jars/**'
-    exclude '**/*.so'
-    exclude '**/*.dll'
-    exclude '**/*.dylib'
     exclude 'com/sun/jna/**'
 }
 

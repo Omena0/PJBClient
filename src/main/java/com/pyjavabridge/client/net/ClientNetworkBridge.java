@@ -9,8 +9,10 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -18,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 public class ClientNetworkBridge {
+    private static final java.util.concurrent.ConcurrentLinkedQueue<byte[]> outboundRaw = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private final ClientPacketRouter router;
     private final ClientRuntime runtime;
 
@@ -26,6 +29,11 @@ public class ClientNetworkBridge {
     public ClientNetworkBridge(ClientPacketRouter router, ClientRuntime runtime) {
         this.router = router;
         this.runtime = runtime;
+        if (runtime != null) runtime.setClientNetworkBridge(this);
+    }
+
+    public ClientNetworkBridge(ClientPacketRouter router) {
+        this(router, null);
     }
 
     public void initialize() {
@@ -37,30 +45,16 @@ public class ClientNetworkBridge {
                 try {
                     byte[] in = payload.data();
                     try {
-                        int max = Math.min(32, in.length);
-                        StringBuilder sb = new StringBuilder();
-                        for (int i = 0; i < max; i++) {
-                            sb.append(String.format("%02X", in[i] & 0xFF));
-                            if (i < max - 1) sb.append(' ');
-                        }
-                        if (in.length > max) sb.append("...");
-                        PjbClientMod.LOGGER.info("Received client_mod packet S2C len=" + in.length + " payload_hex=" + sb.toString());
-                    } catch (Throwable t) {
+                        PjbClientMod.LOGGER.info("Received client_mod packet S2C len={} payload_hex={}", in.length, hexPreview(in, 32));
+                    } catch (Exception t) {
                         PjbClientMod.LOGGER.info("Received client_mod packet S2C len=" + in.length);
                     }
 
                     byte[] out = router.route(in);
                     if (out != null && out.length > 0) {
                         try {
-                            int max2 = Math.min(32, out.length);
-                            StringBuilder sb2 = new StringBuilder();
-                            for (int i = 0; i < max2; i++) {
-                                sb2.append(String.format("%02X", out[i] & 0xFF));
-                                if (i < max2 - 1) sb2.append(' ');
-                            }
-                            if (out.length > max2) sb2.append("...");
-                            PjbClientMod.LOGGER.info("Routing produced response len=" + out.length + " payload_hex=" + sb2.toString());
-                        } catch (Throwable t) {
+                            PjbClientMod.LOGGER.info("Routing produced response len={} payload_hex={}", out.length, hexPreview(out, 32));
+                        } catch (Exception t) {
                             PjbClientMod.LOGGER.info("Routing produced response len=" + out.length);
                         }
 
@@ -75,6 +69,54 @@ public class ClientNetworkBridge {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             connected = true;
             try {
+                // Attempt to derive a stable server identifier from the connection address.
+                String serverAddr = null;
+                try {
+                    java.lang.reflect.Method getConn = handler.getClass().getMethod("getConnection");
+                    Object conn = getConn.invoke(handler);
+                    if (conn != null) {
+                        java.lang.reflect.Method getAddr = conn.getClass().getMethod("getAddress");
+                        Object addr = getAddr.invoke(conn);
+                        if (addr != null) serverAddr = addr.toString();
+                    }
+                } catch (Throwable ignored) {}
+
+                if (serverAddr == null && client != null) {
+                    try {
+                        java.lang.reflect.Method m = client.getClass().getMethod("getCurrentServerEntry");
+                        Object entry = m.invoke(client);
+                        if (entry != null) {
+                            try {
+                                java.lang.reflect.Method getAddress = entry.getClass().getMethod("address");
+                                Object addr = getAddress.invoke(entry);
+                                if (addr != null) serverAddr = addr.toString();
+                            } catch (Throwable ignored) {
+                                // some MC versions expose fields/methods differently; ignore
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+
+                if (serverAddr == null) serverAddr = "unknown";
+
+                String serverHash;
+                try {
+                    java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                    byte[] digest = md.digest(serverAddr.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < digest.length; i++) {
+                        sb.append(String.format("%02x", digest[i] & 0xFF));
+                    }
+                    // use a shortened hex (first 32 chars) for filesystem-friendly id
+                    serverHash = sb.toString().length() > 32 ? sb.toString().substring(0, 32) : sb.toString();
+                } catch (Throwable t) {
+                    serverHash = Integer.toHexString(serverAddr.hashCode());
+                }
+
+                try {
+                    if (runtime != null) runtime.setServerId(serverHash);
+                } catch (Throwable ignored) {}
+
                 byte[] hello = FrameCodec.encode(PacketTypes.HELLO_ACK, 0, 0, Map.of(
                         "status", "ok",
                         "protocol", FrameCodec.PROTOCOL_VERSION
@@ -106,7 +148,9 @@ public class ClientNetworkBridge {
                         if (script == null) continue;
                         try {
                             // Prefer user-provided handler; engine will no-op if absent
-                            com.pyjavabridge.client.script.PJBScriptEngine.executeEvent(runtime, script, "disconnect", null, null);
+                            if (runtime.getSandboxManager() != null) {
+                                runtime.getSandboxManager().dispatchEvent(script, "disconnect", null, null);
+                            }
                         } catch (Throwable t) {
                             // swallow; we still want to attempt other scripts
                             PjbClientMod.LOGGER.warn("Script disconnect handler threw: {}", t.getMessage());
@@ -171,18 +215,46 @@ public class ClientNetworkBridge {
     }
 
     public static void sendRaw(byte[] payload) {
+        if (payload == null) {
+            payload = new byte[0];
+        }
         try {
-            int max = Math.min(32, payload.length);
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < max; i++) {
-                sb.append(String.format("%02X", payload[i] & 0xFF));
-                if (i < max - 1) sb.append(' ');
-            }
-            if (payload.length > max) sb.append("...");
-            PjbClientMod.LOGGER.info("Sending client_mod C2S len=" + payload.length + " payload_hex=" + sb.toString());
-        } catch (Throwable t) {
+            PjbClientMod.LOGGER.info("Sending client_mod C2S len={} payload_hex={}", payload.length, hexPreview(payload, 32));
+        } catch (Exception t) {
             PjbClientMod.LOGGER.info("Sending client_mod C2S len=" + payload.length);
         }
         ClientPlayNetworking.send(new BridgePayload(payload));
+    }
+
+    public void sendPacket(net.minecraft.entity.player.PlayerEntity player, int packetType, int flags, Map<String, Object> body) {
+        try {
+            byte[] data = FrameCodec.encode(packetType, flags, 0, body == null ? Map.of() : body);
+            sendRaw(data);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public java.util.concurrent.CompletableFuture<Map<String, Object>> sendCustomData(net.minecraft.entity.player.PlayerEntity player, String channel, Map<String, Object> payload, long timeoutMs) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("channel", channel);
+        body.put("payload", payload == null ? Map.of() : payload);
+        try {
+            byte[] data = FrameCodec.encode(PacketTypes.CUSTOM_DATA, 0, 0, body);
+            sendRaw(data);
+        } catch (Exception ignored) {
+        }
+        return java.util.concurrent.CompletableFuture.completedFuture(Map.of("status", "ok"));
+    }
+
+    private static String hexPreview(byte[] payload, int maxBytes) {
+        if (payload == null || payload.length == 0) return "";
+        int max = Math.max(0, Math.min(maxBytes, payload.length));
+        StringBuilder sb = new StringBuilder(max * 3 + 3);
+        for (int i = 0; i < max; i++) {
+            sb.append(String.format("%02X", payload[i] & 0xFF));
+            if (i < max - 1) sb.append(' ');
+        }
+        if (payload.length > max) sb.append("...");
+        return sb.toString();
     }
 }

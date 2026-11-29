@@ -32,6 +32,244 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ClientRuntime {
+    private com.pyjavabridge.client.sandbox.SandboxManager sandboxManager;
+    private com.pyjavabridge.client.net.ClientPacketRouter packetRouter;
+    private com.pyjavabridge.client.net.ClientNetworkBridge clientNetworkBridge;
+
+    public void setSandboxManager(com.pyjavabridge.client.sandbox.SandboxManager sandboxManager) {
+        this.sandboxManager = sandboxManager;
+    }
+
+    public com.pyjavabridge.client.sandbox.SandboxManager getSandboxManager() {
+        return sandboxManager;
+    }
+
+    public void setPacketRouter(com.pyjavabridge.client.net.ClientPacketRouter packetRouter) {
+        this.packetRouter = packetRouter;
+    }
+
+    public com.pyjavabridge.client.net.ClientPacketRouter getPacketRouter() {
+        return packetRouter;
+    }
+
+    public void setClientNetworkBridge(com.pyjavabridge.client.net.ClientNetworkBridge clientNetworkBridge) {
+        this.clientNetworkBridge = clientNetworkBridge;
+    }
+
+    public com.pyjavabridge.client.net.ClientNetworkBridge getClientNetworkBridge() {
+        return clientNetworkBridge;
+    }
+
+    public net.minecraft.entity.player.PlayerEntity getLastServerPlayer() {
+        net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
+        return mc == null ? null : mc.player;
+    }
+
+    private String serverId;
+
+    public void setServerId(String id) { this.serverId = id; }
+    public String getServerId() { return this.serverId; }
+
+    public void dispatchChatEvent(net.minecraft.text.Text message) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        try {
+            if (message == null) payload.put("text", "");
+            else payload.put("text", message.getString());
+        } catch (Throwable t) {
+            payload.put("text", "");
+        }
+        for (RegisteredScript s : scripts.values()) {
+            try {
+                if (sandboxManager != null) {
+                    try { sandboxManager.dispatchEvent(s, "chat", payload, null); } catch (Throwable ignored) {}
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    public void dispatchCommandEvent(String commandName, java.util.List<String> args, String raw) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("command", commandName == null ? "" : commandName);
+        payload.put("args", args == null ? java.util.List.of() : args);
+        payload.put("raw", raw == null ? "" : raw);
+        if (sandboxManager != null) {
+            for (RegisteredScript s : scripts.values()) {
+                try { sandboxManager.dispatchEvent(s, "command", payload, commandName); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    public void onDisconnect() {
+        if (sandboxManager != null) {
+            try { sandboxManager.destroyAll(); } catch (Throwable ignored) {}
+        }
+        try { scripts.clear(); } catch (Throwable ignored) {}
+        menus.clear();
+        draw2dLines.clear();
+        draw2dRects.clear();
+        draw2dCircles.clear();
+        text2dComponents.clear();
+        image2dComponents.clear();
+        draw3dLines.clear();
+        draw3dRects.clear();
+        draw3dBalls.clear();
+        animations.clear();
+    }
+
+    public Map<String, Object> registerScript(String name, String source, boolean autoStart, Map<String, Object> metadata) {
+        if (sandboxManager != null) {
+            try {
+                sandboxManager.create(name, source, null, "js", autoStart, metadata);
+                if (autoStart) {
+                    sandboxManager.start(name);
+                }
+                return ClientRuntime.ok(java.util.Map.of("script", name, "registered", true));
+            } catch (Exception e) {
+                return ClientRuntime.fail(e.getMessage(), "ERROR");
+            }
+        }
+        scripts.put(name, new RegisteredScript(name, source, metadata == null ? Map.of() : metadata, autoStart));
+        return ClientRuntime.ok(Map.of("script", name));
+    }
+
+    public double getNumericProperty(String targetHandle, String property, double fallback) {
+        if (targetHandle == null || property == null) return fallback;
+        for (Menu m : menus.values()) {
+            Component c = m.components().get(targetHandle);
+            if (c == null) continue;
+            switch (property) {
+                case "x": return c.x;
+                case "y": return c.y;
+                case "w": return c.w;
+                case "h": return c.h;
+                case "value":
+                    if (c instanceof SliderComponent sc) return sc.value;
+                    if (c instanceof SpinnerComponent sp) return sp.value;
+                    if (c instanceof ProgressComponent pc) return pc.progress;
+                    return fallback;
+                case "progress":
+                    if (c instanceof ProgressComponent pc2) return pc2.progress;
+                    return fallback;
+                case "min":
+                    if (c instanceof SliderComponent sc2) return sc2.min;
+                    return fallback;
+                case "max":
+                    if (c instanceof SliderComponent sc3) return sc3.max;
+                    return fallback;
+                case "color":
+                    if (c instanceof ColorPickerComponent cp) return cp.color;
+                    return fallback;
+                default: return fallback;
+            }
+        }
+
+        Menu m = menus.get(targetHandle);
+        if (m != null) {
+            switch (property) {
+                case "posX": return m.posX;
+                case "posY": return m.posY;
+                case "widthNorm": return m.widthNorm;
+                case "heightNorm": return m.heightNorm;
+                default: return fallback;
+            }
+        }
+
+        return fallback;
+    }
+
+    private final java.util.Map<String, Animation> animations = new java.util.LinkedHashMap<>();
+    private long animationIdCounter = 0;
+
+    private static class Animation {
+        String id;
+        String targetHandle;
+        String property;
+        double from;
+        double to;
+        long durationMs;
+        String easing;
+        long startMs;
+        boolean loop;
+        boolean pingpong;
+    }
+
+    public String startAnimation(String target, String property, double from, double to, long durationMs, String easing, boolean loop, boolean pingpong) {
+        String id = "anim-" + (++animationIdCounter);
+        Animation a = new Animation();
+        a.id = id;
+        a.targetHandle = target;
+        a.property = property;
+        a.from = from;
+        a.to = to;
+        a.durationMs = durationMs;
+        a.easing = easing == null ? "linear" : easing;
+        a.startMs = System.currentTimeMillis();
+        a.loop = loop;
+        a.pingpong = pingpong;
+        animations.put(id, a);
+        return id;
+    }
+
+    public boolean stopAnimation(String id) {
+        return animations.remove(id) != null;
+    }
+
+    public boolean startAudioStream(String streamId, int sampleRate, int channels) {
+        return true;
+    }
+
+    public boolean stopAudioStream(String streamId) {
+        return true;
+    }
+
+    public boolean setAudioStreamVolume(String streamId, float volume) {
+        return true;
+    }
+
+    public boolean pauseAudioStream(String streamId) {
+        return true;
+    }
+
+    public boolean resumeAudioStream(String streamId) {
+        return true;
+    }
+
+    public void pushAudioStreamChunk(String streamId, byte[] data) {
+        // best-effort; audio streaming handled by server/client audio bridge
+    }
+
+    private final java.util.Set<Integer> mouseButtonSubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public java.util.Set<Integer> mouseButtonSubscriptions() {
+        return mouseButtonSubscriptions;
+    }
+
+    private boolean mouseMoveSubscribed = false;
+    private long mouseMoveThrottleMs = 0L;
+    private long lastMouseMoveMs = 0L;
+
+    public void setMouseMoveSubscribed(boolean value) {
+        mouseMoveSubscribed = value;
+    }
+
+    public boolean mouseMoveSubscribed() {
+        return mouseMoveSubscribed;
+    }
+
+    public void setMouseMoveThrottleMs(long ms) {
+        mouseMoveThrottleMs = Math.max(0L, ms);
+    }
+
+    public long mouseMoveThrottleMs() {
+        return mouseMoveThrottleMs;
+    }
+
+    public boolean shouldEmitMouseMove(long nowMs) {
+        if (!mouseMoveSubscribed) return false;
+        if (nowMs - lastMouseMoveMs < mouseMoveThrottleMs) return false;
+        lastMouseMoveMs = nowMs;
+        return true;
+    }
     private final AtomicLong idCounter = new AtomicLong(1L);
     // Guard to prevent re-entrant HUD rendering which can occur if
     // script code mutates the HUD (e.g., adding chat messages) while
@@ -544,7 +782,7 @@ public class ClientRuntime {
         // Invoke PJBScriptEngine handlers for event "menu_click" with channel == compHandle
         for (RegisteredScript s : scripts.values()) {
             try {
-                com.pyjavabridge.client.script.PJBScriptEngine.executeEvent(this, s, "menu_click", payload, compHandle);
+                try { sandboxManager.dispatchEvent(s, "menu_click", payload, compHandle); } catch (Throwable ignored) {}
             } catch (Throwable ignored) {}
         }
     }
@@ -594,10 +832,6 @@ public class ClientRuntime {
             // ignore
         }
         return p.capabilities == null ? List.of() : List.copyOf(p.capabilities);
-    }
-
-    public Map<String, Object> registerScript(String name, String source, boolean autoStart, Map<String, Object> metadata) {
-        return com.pyjavabridge.client.script.PJBScriptEngine.registerScript(this, name, source, autoStart, metadata);
     }
 
     public void tick(MinecraftClient client) {
@@ -963,7 +1197,11 @@ public class ClientRuntime {
                 // AST-based event dispatch: engine will no-op if event not present
                 // This previously dispatched the "frame" event on each tick;
                 // rename to "tick" so scripts can opt into per-tick behavior.
-                    com.pyjavabridge.client.script.PJBScriptEngine.executeEvent(this, script, "tick", null, null);
+                    if (sandboxManager != null) {
+                    try { sandboxManager.dispatchEvent(script, "tick", new java.util.LinkedHashMap<>(), null); } catch (Throwable ignored) {}
+                } else {
+                    try { sandboxManager.dispatchEvent(script, "tick", new java.util.LinkedHashMap<>(), null); } catch (Throwable ignored) {}
+                }
             }
         }
     }
@@ -1011,7 +1249,11 @@ public class ClientRuntime {
             if (mc != null && mc.player != null && !scripts.isEmpty()) {
                 for (RegisteredScript script : scripts.values()) {
                     if (!script.running()) continue;
-                    com.pyjavabridge.client.script.PJBScriptEngine.executeEvent(this, script, "frame", null, null);
+                    if (sandboxManager != null) {
+                    try { sandboxManager.dispatchEvent(script, "frame", new java.util.LinkedHashMap<>(), null); } catch (Throwable ignored) {}
+                } else {
+                    try { sandboxManager.dispatchEvent(script, "frame", new java.util.LinkedHashMap<>(), null); } catch (Throwable ignored) {}
+                }
                 }
             }
         } catch (Throwable ignored) {}

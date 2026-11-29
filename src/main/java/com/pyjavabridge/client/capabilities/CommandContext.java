@@ -12,6 +12,10 @@ public class CommandContext {
     private final ClientRuntime runtime;
 
     public CommandContext(ClientRuntime runtime) {
+        this(runtime, null);
+    }
+
+    public CommandContext(ClientRuntime runtime, CapabilityRegistry capabilityRegistry) {
         this.runtime = runtime;
     }
 
@@ -31,7 +35,7 @@ public class CommandContext {
         return grantedCapabilities.contains(capability);
     }
 
-    public void setGrantedCapabilities(Set<String> capabilities) {
+    public void setGrantedCapabilities(java.util.List<String> capabilities) {
         grantedCapabilities.clear();
         if (capabilities != null) {
             grantedCapabilities.addAll(capabilities);
@@ -43,10 +47,12 @@ public class CommandContext {
     }
 
     public Map<String, Object> fail(String message, String code) {
+        String safeMessage = message == null || message.isBlank() ? "Unknown error" : message;
+        String safeCode = code == null || code.isBlank() ? "UNKNOWN" : code;
         return Map.of(
                 "status", "fail",
-                "message", message,
-                "code", code
+            "message", safeMessage,
+            "code", safeCode
         );
     }
 }

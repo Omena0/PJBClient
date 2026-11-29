@@ -37,4 +37,38 @@ public final class events {
         context.runtime().keybindSubscriptions().add(bind);
         return ClientRuntime.ok(Map.of("bind", bind));
     }
+
+    public static Object mousemove(CommandContext context, Map<String, Object> args) {
+        ClientRuntime runtime = context.runtime();
+        boolean subscribe = args.getOrDefault("subscribe", true) instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(args.getOrDefault("subscribe", "true")));
+        long throttle = 0L;
+        Object tm = args.get("throttle_ms");
+        if (tm instanceof Number n) throttle = n.longValue(); else try { throttle = Long.parseLong(String.valueOf(tm)); } catch (Exception ignored) {}
+
+        runtime.setMouseMoveSubscribed(subscribe);
+        runtime.setMouseMoveThrottleMs(Math.max(0L, throttle));
+
+        return ClientRuntime.ok(Map.of("event", "mouse_move", "subscribed", subscribe, "throttle_ms", runtime.mouseMoveThrottleMs()));
+    }
+
+    public static Object mousebutton(CommandContext context, Map<String, Object> args) {
+        ClientRuntime runtime = context.runtime();
+        String buttonStr = args.getOrDefault("button", "left") == null ? "left" : String.valueOf(args.getOrDefault("button", "left"));
+        boolean subscribe = args.getOrDefault("subscribe", true) instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(args.getOrDefault("subscribe", "true")));
+
+        int buttonCode = switch (buttonStr.toLowerCase()) {
+            case "left" -> org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
+            case "right" -> org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_2;
+            case "middle" -> org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_3;
+            default -> {
+                int bc = -1;
+                try { bc = Integer.parseInt(buttonStr); } catch (Exception ignored) {}
+                yield bc < 0 ? org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1 : bc;
+            }
+        };
+
+        if (subscribe) { } else { }
+
+        return ClientRuntime.ok(Map.of("event", "mouse_button", "button", buttonCode, "subscribed", subscribe));
+    }
 }

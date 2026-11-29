@@ -17,6 +17,8 @@ public final class subscriptions {
             case "keybind" -> capabilities.events.keybind(context, args);
             case "network.custom_recv" -> capabilities.events_modules.network.custom_recv(context,
                     Map.of("subscribe", true));
+            case "mouse_move" -> capabilities.events.mousemove(context, args);
+            case "mouse_button" -> capabilities.events.mousebutton(context, args);
             default -> context.fail("Unsupported event subscription: " + event, "EVENT_UNSUPPORTED");
         };
     }
@@ -54,6 +56,26 @@ public final class subscriptions {
             case "network.custom_recv" -> {
                 runtime.setNetworkCustomRecvSubscribed(false);
                 yield ClientRuntime.ok(Map.of("event", event, "subscribed", false));
+            }
+            case "mouse_move" -> {
+                runtime.setMouseMoveSubscribed(false);
+                yield ClientRuntime.ok(Map.of("event", event, "subscribed", false));
+            }
+            case "mouse_button" -> {
+                Object b = args.getOrDefault("button", "left");
+                String buttonStr = b == null ? "left" : String.valueOf(b);
+                int buttonCode = switch (buttonStr.toLowerCase()) {
+                    case "left" -> org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
+                    case "right" -> org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_2;
+                    case "middle" -> org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_3;
+                    default -> {
+                        int bc = -1;
+                        try { bc = Integer.parseInt(buttonStr); } catch (Exception ignored) {}
+                        yield bc < 0 ? org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1 : bc;
+                    }
+                };
+                try { runtime.mouseButtonSubscriptions().remove(buttonCode); } catch (Exception ignored) {}
+                yield ClientRuntime.ok(Map.of("event", event, "button", buttonCode, "subscribed", false));
             }
             default -> context.fail("Unsupported event unsubscription: " + event, "EVENT_UNSUPPORTED");
         };

@@ -13,10 +13,15 @@ public final class custom {
     public static Object send(CommandContext context, Map<String, Object> args) {
         String channel = args.get("channel") == null ? "" : String.valueOf(args.get("channel"));
 
-        @SuppressWarnings("unchecked")
-        Map<String, Object> payload = args.get("payload") instanceof Map<?, ?> map
-            ? (Map<String, Object>) map
-            : new LinkedHashMap<>(args);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        Object rawPayload = args.get("payload");
+        if (rawPayload instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                payload.put(String.valueOf(entry.getKey()), entry.getValue());
+            }
+        } else {
+            payload.putAll(args);
+        }
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("channel", channel);

@@ -2,6 +2,7 @@ package com.pyjavabridge.client.capabilities;
 
 import com.pyjavabridge.client.PjbClientMod;
 import com.pyjavabridge.client.runtime.ClientRuntime;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -27,9 +28,8 @@ public class CapabilityRegistry {
         }
 
         try {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> args = (Map<String, Object>) ArgTypeDecoder.decode(rawArgs == null ? Map.of() : rawArgs,
-                    context.handles());
+            Object decodedArgs = ArgTypeDecoder.decode(rawArgs == null ? Map.of() : rawArgs, context.handles());
+            Map<String, Object> args = coerceMap(decodedArgs);
 
             // Normalize common argument shapes: many capabilities accept a
             // `pos` argument as a map with `x`/`y` keys but scripts commonly
@@ -55,66 +55,47 @@ public class CapabilityRegistry {
             // positional coordinates and expect a partial update.
             if ("draw.2d.update".equals(capability)) {
                 try {
-                    if (args == null) return context.ok();
-                    Object handleObj = args.get("handle");
-                    if (handleObj == null) handleObj = args.get("arg0");
-                    String handle = null;
-                    if (handleObj instanceof String hs) handle = hs;
-                    else if (handleObj instanceof java.util.Map<?,?> m && m.get("base") != null) handle = String.valueOf(m.get("base"));
-
-                    if (handle == null && handleObj != null) {
-                        // If decode produced the actual UI object (not a string
-                        // handle), try to find its key by identity/equality or
-                        // by a 'base' string stored inside the map form.
-                        var compsScan = context.runtime().text2dComponents();
-                        for (var e : compsScan.entrySet()) {
-                            Object val = e.getValue();
-                            if (val == handleObj || (val != null && val.equals(handleObj))) {
-                                handle = e.getKey();
-                                break;
-                            }
-                        }
-                        // If still not found and handleObj looked like a map
-                        // with a 'base' key, compare that base to component keys.
-                        if (handle == null && handleObj instanceof java.util.Map<?,?> hm && hm.get("base") != null) {
-                            String base = String.valueOf(hm.get("base"));
-                            var compsScan2 = context.runtime().text2dComponents();
-                            if (compsScan2.containsKey(base)) handle = base;
-                        }
+                    if (args == null) {
+                        return context.fail("Missing args", "INVALID_ARGS");
                     }
-                    PjbClientMod.LOGGER.info("draw.2d.update: handleObj={} resolvedHandle={}", handleObj, handle);
 
-                    if (handle != null) {
-                        var comps = context.runtime().text2dComponents();
-                        var existing = comps.get(handle);
-                        PjbClientMod.LOGGER.info("draw.2d.update: existing component for handle {} = {}", handle, existing);
-                        if (existing != null) {
-                            double x = existing.x();
-                            double y = existing.y();
-                            double fontSize = existing.fontSize();
-                            int color = existing.color();
-                            String text = existing.text();
-
-                            Object pos = args.get("pos");
-                            if (pos instanceof java.util.Map<?,?> pm) {
-                                if (pm.get("x") != null) x = toDouble(pm.get("x"));
-                                if (pm.get("y") != null) y = toDouble(pm.get("y"));
-                            }
-                            if (args.get("x") != null) x = toDouble(args.get("x"));
-                            if (args.get("y") != null) y = toDouble(args.get("y"));
-                            if (args.get("font_size") != null) fontSize = toDouble(args.get("font_size"));
-                            if (args.get("color") != null) {
-                                Object c = args.get("color");
-                                if (c instanceof Number cn) color = cn.intValue(); else try { color = Integer.parseInt(String.valueOf(c)); } catch (Exception ignored) {}
-                            }
-                            if (args.get("text") != null) text = String.valueOf(args.get("text"));
-
-                            ClientRuntime.TextComponent2D nc = new ClientRuntime.TextComponent2D(text, x, y, fontSize, color);
-                            comps.put(handle, nc);
-                            return Map.of("status", "ok", "result", Map.of("updated", true));
-                        }
+                    String handle = resolveHandle(args.get("handle"));
+                    if (handle == null) {
+                        handle = resolveHandle(args.get("arg0"));
                     }
-                    return context.ok();
+                    if (handle == null || handle.isBlank()) {
+                        return context.fail("Missing handle", "HANDLE_REQUIRED");
+                    }
+
+                    var comps = context.runtime().text2dComponents();
+                    var existing = comps.get(handle);
+                    if (existing == null) {
+                        return context.fail("Handle not found: " + handle, "HANDLE_NOT_FOUND");
+                    }
+
+                    double x = existing.x();
+                    double y = existing.y();
+                    double fontSize = existing.fontSize();
+                    int color = existing.color();
+                    String text = existing.text();
+
+                    Object pos = args.get("pos");
+                    if (pos instanceof java.util.Map<?,?> pm) {
+                        if (pm.get("x") != null) x = toDouble(pm.get("x"));
+                        if (pm.get("y") != null) y = toDouble(pm.get("y"));
+                    }
+                    if (args.get("x") != null) x = toDouble(args.get("x"));
+                    if (args.get("y") != null) y = toDouble(args.get("y"));
+                    if (args.get("font_size") != null) fontSize = toDouble(args.get("font_size"));
+                    if (args.get("color") != null) {
+                        Object c = args.get("color");
+                        if (c instanceof Number cn) color = cn.intValue(); else try { color = Integer.parseInt(String.valueOf(c)); } catch (Exception ignored) {}
+                    }
+                    if (args.get("text") != null) text = String.valueOf(args.get("text"));
+
+                    ClientRuntime.TextComponent2D nc = new ClientRuntime.TextComponent2D(text, x, y, fontSize, color);
+                    comps.put(handle, nc);
+                    return Map.of("status", "ok", "result", Map.of("updated", true, "handle", handle));
                 } catch (Exception ex) {
                     return context.fail(ex.getMessage() == null ? "draw.2d.update failed" : ex.getMessage(), "CAPABILITY_EXECUTION_FAILED");
                 }
@@ -122,9 +103,7 @@ public class CapabilityRegistry {
 
             Object result = method.invoke(context, args);
             if (result instanceof Map<?, ?> map) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> typedMap = (Map<String, Object>) map;
-                return typedMap;
+                return coerceMap(map);
             }
             return Map.of("status", "ok", "result", result);
         } catch (Exception ex) {
@@ -133,8 +112,33 @@ public class CapabilityRegistry {
         }
     }
 
+    private static Map<String, Object> coerceMap(Object value) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (!(value instanceof Map<?, ?> map)) return out;
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            out.put(String.valueOf(entry.getKey()), entry.getValue());
+        }
+        return out;
+    }
+
     private static double toDouble(Object v) {
         if (v instanceof Number n) return n.doubleValue();
         try { return Double.parseDouble(String.valueOf(v)); } catch (Exception ignored) { return 0.0; }
+    }
+
+    private static String resolveHandle(Object handleObj) {
+        if (handleObj == null) return null;
+        if (handleObj instanceof String hs) {
+            return hs.isBlank() ? null : hs;
+        }
+        if (handleObj instanceof Map<?, ?> map) {
+            Object direct = map.get("handle");
+            if (direct == null) direct = map.get("base");
+            if (direct != null) {
+                String handle = String.valueOf(direct);
+                return handle.isBlank() ? null : handle;
+            }
+        }
+        return null;
     }
 }

@@ -78,6 +78,7 @@ capability(["cap1", "cap2", ...])
 * Must appear at top-level
 * Declares required permissions
 * All external API calls are validated against capabilities
+* Member access is gated by capability names: read/method uses `Class.member`, write uses `Class._rw.member`
 
 ---
 
@@ -231,6 +232,9 @@ identifier
 a.b
 ```
 
+Attribute reads require an explicit capability when the object is a
+runtime-exposed proxy.
+
 ### Function Calls
 
 ```py
@@ -251,6 +255,12 @@ and or not
 
 ```py
 x = expr
+```
+
+Attribute assignment is supported on objects:
+
+```py
+obj.field = expr
 ```
 
 ---
@@ -322,6 +332,16 @@ range()
 len()
 request()
 import()
+keybind_register()
+keybind_unregister()
+raycast()
+entities_list()
+entities_query()
+spawn_particle()
+metrics()
+hud_text()
+hud_update()
+hud_remove()
 ```
 
 ---

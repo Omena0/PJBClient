@@ -38,8 +38,35 @@ public final class audio {
 
         float vol = (float) Math.max(0.0, volume);
         float pit = (float) Math.max(0.01, pitch);
+
+        // Optional positional playback: provide x,y,z in args to attenuate
+        if (args.containsKey("x") || args.containsKey("y") || args.containsKey("z")) {
+            if (client.player == null) {
+                return context.fail("Player not available for positional audio", "NO_PLAYER");
+            }
+            double x = asDouble(args.getOrDefault("x", client.player.getX()));
+            double y = asDouble(args.getOrDefault("y", client.player.getY()));
+            double z = asDouble(args.getOrDefault("z", client.player.getZ()));
+
+            double px = client.player.getX();
+            double py = client.player.getY();
+            double pz = client.player.getZ();
+            double dx = x - px; double dy = y - py; double dz = z - pz;
+            double dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+            double maxDist = Math.max(1.0, asDouble(args.getOrDefault("max_distance", 16.0)));
+            double atten = Math.max(0.0, 1.0 - dist / maxDist);
+            float adjVol = (float) (vol * atten);
+            client.getSoundManager().play(PositionedSoundInstance.master(event, pit, adjVol));
+            return ClientRuntime.ok(Map.of("sound", id.toString(), "volume", adjVol, "pitch", pit, "distance", dist));
+        }
+
         client.getSoundManager().play(PositionedSoundInstance.master(event, pit, vol));
         return ClientRuntime.ok(Map.of("sound", id.toString(), "volume", vol, "pitch", pit));
+    }
+
+    private static double asDouble(Object v) {
+        if (v instanceof Number n) return n.doubleValue();
+        try { return Double.parseDouble(String.valueOf(v)); } catch (Exception ignored) { return 0.0; }
     }
 
     public static Object stop(CommandContext context, Map<String, Object> args) {

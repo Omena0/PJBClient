@@ -155,7 +155,7 @@ unary_expr =
     ( "-" | "not" ) expr ;
 
 assignment =
-    IDENTIFIER "=" expr ;
+    ( IDENTIFIER | attribute_expr ) "=" expr ;
 
 return_stmt =
     "return" [ expr ] ;

@@ -1,0 +1,9 @@
+{
+  "name": "pjb-sandbox-wrapper",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=iife --global-name=__pjbBundle --minify --target=es2020 --outfile=../src/main/resources/pjb_sandbox/sandbox.js"
+  }
+}

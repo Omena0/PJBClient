@@ -9,6 +9,7 @@ import com.pyjavabridge.client.permissions.PermissionManager;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.text.ClickEvent;
@@ -17,20 +18,29 @@ import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
+import com.pyjavabridge.client.sandbox.SandboxManager;
+
 public class ClientPacketRouter {
     private final CapabilityRegistry capabilityRegistry;
     private final CommandContext commandContext;
     private final PermissionManager permissions;
+    private final SandboxManager sandboxManager;
 
     public ClientPacketRouter(CapabilityRegistry capabilityRegistry, CommandContext commandContext,
             PermissionManager permissions) {
+        this(capabilityRegistry, commandContext, permissions, com.pyjavabridge.client.PjbClientMod.sandboxManager());
+    }
+
+    public ClientPacketRouter(CapabilityRegistry capabilityRegistry, CommandContext commandContext,
+            PermissionManager permissions, SandboxManager sandboxManager) {
         this.capabilityRegistry = capabilityRegistry;
         this.commandContext = commandContext;
         this.permissions = permissions;
+        this.sandboxManager = sandboxManager;
     }
 
     public java.util.Map<String, Object> invokeCapability(String capability, java.util.Map<String, Object> args) {
-        commandContext.setGrantedCapabilities(permissions.snapshot());
+        commandContext.setGrantedCapabilities(new java.util.ArrayList<>(permissions.snapshot()));
         return capabilityRegistry.invoke(capability, commandContext, args == null ? java.util.Map.of() : args);
     }
 
@@ -56,12 +66,9 @@ public class ClientPacketRouter {
 
     private byte[] handleCommand(FrameCodec.Frame frame) throws IOException {
         String capability = asString(frame.body().get("capability"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> args = frame.body().get("args") instanceof Map<?, ?> map
-                ? (Map<String, Object>) map
-                : Map.of();
+        Map<String, Object> args = coerceMap(frame.body().get("args"));
 
-        commandContext.setGrantedCapabilities(permissions.snapshot());
+        commandContext.setGrantedCapabilities(new java.util.ArrayList<>(permissions.snapshot()));
         Map<String, Object> response = capabilityRegistry.invoke(capability, commandContext, args);
         return FrameCodec.encode(PacketTypes.COMMAND_RESPONSE, 0, frame.requestId(), response);
     }
@@ -79,6 +86,11 @@ public class ClientPacketRouter {
 
         String reason = frame.body().getOrDefault("reason", "") == null ? "" : String.valueOf(frame.body().getOrDefault("reason", ""));
         boolean rememberDefault = boolValue(frame.body().get("remember_prompt"), false);
+
+        // Grant permissions and start any pending sandbox scripts
+        permissions.setGrantedCapabilities(requested);
+        try { if (sandboxManager != null) sandboxManager.tryStartPendingScripts(); } catch (Exception ignored) {}
+        try { tryStartPendingScripts(); } catch (Exception ignored) {}
 
         // Post a single-line, styled chat prompt and register a lightweight
         // permission prompt entry in the runtime. Clicking the action chips
@@ -117,6 +129,11 @@ public class ClientPacketRouter {
                 mc.execute(() -> {
                     try {
                         mc.inGameHud.getChatHud().addMessage(message);
+                        try {
+                            if (commandContext.runtime() != null) {
+                                commandContext.runtime().dispatchChatEvent(message);
+                            }
+                        } catch (Throwable ignored) {}
                     } catch (Throwable t) {
                         // best-effort; ignore
                     }
@@ -125,18 +142,14 @@ public class ClientPacketRouter {
         } catch (Throwable ignored) {
         }
 
-        // Register a lightweight permission prompt so keyboard-driven responses
-        // (Y/N) still work and so the client-side command can consult the
-        // pending request data when composing the PERMISSION_DECISION frame.
         commandContext.runtime().showPermissionPrompt(reqId, requested, reason, rememberDefault, (allowed, remember) -> {
             try {
                 if (allowed) {
                     permissions.setGrantedCapabilities(requested);
-                    // Attempt to start any scripts that were waiting for these permissions
+                    try { if (sandboxManager != null) sandboxManager.tryStartPendingScripts(); } catch (Exception ignored) {}
                     tryStartPendingScripts();
                 }
             } catch (Throwable t) {
-                // ignore
             }
         });
 
@@ -149,6 +162,10 @@ public class ClientPacketRouter {
     // with autoStart but lacked required capabilities are marked with
     // runtimeState().get("pending_auto_start") == true.
     private void tryStartPendingScripts() {
+        SandboxManager sm = sandboxManager != null ? sandboxManager : com.pyjavabridge.client.PjbClientMod.sandboxManager();
+        if (sm != null) {
+            try { sm.tryStartPendingScripts(); } catch (Exception ignored) {}
+        }
         var runtime = commandContext.runtime();
         var granted = permissions.snapshot();
         for (var entry : runtime.scripts().entrySet()) {
@@ -180,19 +197,55 @@ public class ClientPacketRouter {
         String name = asString(frame.body().get("name"));
         String source = asString(frame.body().get("source"));
         boolean autoStart = boolValue(frame.body().get("auto_start"), true);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> metadata = frame.body().get("metadata") instanceof Map<?, ?> map
-                ? (Map<String, Object>) map
-                : Map.of();
-        // Register the script but avoid auto-starting it immediately. We
-        // will start it only if required capabilities are already granted
-        // — otherwise mark it pending so it can be started when permissions
-        // arrive.
-        Map<String, Object> result = commandContext.runtime().registerScript(name, source, false, metadata);
+        Map<String, Object> metadata = coerceMap(frame.body().get("metadata"));
 
+        String kind = "js";
+        byte[] wasmBytes = null;
+        if (metadata != null) {
+            Object k = metadata.get("format");
+            if (k == null) k = metadata.get("kind");
+            if (k == null) k = metadata.get("language");
+            if (k != null && "wasm".equalsIgnoreCase(String.valueOf(k))) kind = "wasm";
+        }
+        if ("wasm".equals(kind)) {
+            Object wasm = frame.body().get("wasm");
+            if (wasm instanceof byte[] b) wasmBytes = b;
+            else if (wasm instanceof String s) {
+                try { wasmBytes = java.util.Base64.getDecoder().decode(s); } catch (Exception ignored) { wasmBytes = null; }
+            }
+            if (wasmBytes == null && source != null) {
+                try { wasmBytes = java.util.Base64.getDecoder().decode(source); source = null; } catch (Exception ignored) {}
+            }
+        }
+
+        com.pyjavabridge.client.runtime.ClientRuntime runtime = commandContext.runtime();
+        SandboxManager sm = sandboxManager != null ? sandboxManager : (runtime != null ? runtime.getSandboxManager() : com.pyjavabridge.client.PjbClientMod.sandboxManager());
+        if (sm != null) {
+            SandboxManager.RegisteredScriptSandbox s = sm.create(name, source, wasmBytes, kind, autoStart, metadata);
+            List<String> required = new ArrayList<>();
+            if (metadata != null && metadata.get("capabilities") instanceof List<?> l) {
+                for (Object o : l) if (o != null) required.add(String.valueOf(o));
+            }
+            boolean allowed = true;
+            for (String c : required) {
+                if (!permissions.has(c)) { allowed = false; break; }
+            }
+            if (autoStart && allowed) {
+                try { sm.start(name); } catch (Exception ignored) {}
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("status", "ok");
+            result.put("name", name);
+            result.put("registered", true);
+            result.put("started", autoStart && allowed);
+            result.put("kind", kind);
+            return FrameCodec.encode(PacketTypes.SCRIPT_RESULT, 0, frame.requestId(), result);
+        }
+
+        Map<String, Object> result = runtime.registerScript(name, source, false, metadata);
         if (result != null && "ok".equals(result.get("status"))) {
             String scriptName = result.getOrDefault("script", name == null ? "" : name).toString();
-            var script = commandContext.runtime().scripts().get(scriptName);
+            var script = runtime.scripts().get(scriptName);
             if (script != null && autoStart) {
                 Object declared = script.runtimeState().get("declared_capabilities");
                 if (declared == null) {
@@ -208,15 +261,41 @@ public class ClientPacketRouter {
                     } else {
                         script.runtimeState().put("pending_auto_start", true);
                     }
+                } else {
+                    script.setRunning(true);
                 }
             }
         }
-
         return FrameCodec.encode(PacketTypes.SCRIPT_RESULT, 0, frame.requestId(), result);
     }
 
     private byte[] handleCustomData(FrameCodec.Frame frame) throws IOException {
-        network.acceptIncomingData(commandContext.runtime(), frame.body());
+        Map<String, Object> body = frame.body() == null ? Map.of() : frame.body();
+        Object requestKeyObj = body.get("request_key");
+        if (requestKeyObj instanceof String requestKey && !requestKey.isBlank()) {
+            com.pyjavabridge.client.runtime.ClientRuntime runtime = commandContext.runtime();
+            if (runtime != null && runtime.getSandboxManager() != null) {
+                try { runtime.getSandboxManager().resolveRequest(body); } catch (Exception ignored) {}
+            }
+            if (sandboxManager != null) {
+                try { sandboxManager.resolveRequest(body); } catch (Exception ignored) {}
+            }
+            return null;
+        }
+
+        commandContext.setGrantedCapabilities(new java.util.ArrayList<>(permissions.snapshot()));
+        network.acceptIncomingData(commandContext.runtime(), body);
+        try {
+            com.pyjavabridge.client.runtime.ClientRuntime runtime = commandContext.runtime();
+            if (runtime != null && runtime.getSandboxManager() != null) {
+                for (var entry : runtime.scripts().entrySet()) {
+                    try {
+                        String ch = body.get("channel") == null ? null : String.valueOf(body.get("channel"));
+                        runtime.getSandboxManager().dispatchEvent(entry.getValue(), "custom_recv", body, ch);
+                    } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception ignored) {}
         return FrameCodec.encode(PacketTypes.CUSTOM_DATA, 0, frame.requestId(), Map.of(
                 "status", "ok",
                 "received", true
@@ -225,6 +304,15 @@ public class ClientPacketRouter {
 
     private static String asString(Object value) {
         return value == null ? "" : String.valueOf(value);
+    }
+
+    private static Map<String, Object> coerceMap(Object value) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (!(value instanceof Map<?, ?> map)) return out;
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            out.put(String.valueOf(entry.getKey()), entry.getValue());
+        }
+        return out;
     }
 
     private static boolean boolValue(Object value, boolean fallback) {

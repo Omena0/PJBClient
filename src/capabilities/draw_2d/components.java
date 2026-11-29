@@ -47,6 +47,7 @@ public final class components {
         // client scripts can call `text.update(...)` and `text.remove()` on
         // the returned object.
         Map<String, Object> inner = new java.util.LinkedHashMap<>();
+        inner.put("__class__", "draw.2d");
         inner.put("handle", handle);
 
         // Compute screen-space width/height (0..1). Use the client's
