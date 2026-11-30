@@ -50,8 +50,10 @@ public class IntegrationTestOrchestrator {
         Process xvfb = null;
 
         try {
-            // Start virtual display for headless client
-            if (testArgs.headless) {
+            // Start virtual display for headless client, unless one is already
+            // provided (e.g. CI sets DISPLAY=:99 with its own Xvfb).
+            String presetDisplay = System.getenv("DISPLAY");
+            if (testArgs.headless && (presetDisplay == null || presetDisplay.isBlank())) {
                 log("Starting Xvfb...");
                 xvfb = new ProcessBuilder("Xvfb", ":99", "-screen", "0", "1024x768x24")
                         .redirectErrorStream(true)

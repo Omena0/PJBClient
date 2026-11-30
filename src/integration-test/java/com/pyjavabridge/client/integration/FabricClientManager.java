@@ -75,18 +75,16 @@ public class FabricClientManager implements AutoCloseable {
         cmd.add("./gradlew");
         cmd.add(":runClient");
         cmd.add("--console=plain");
-        cmd.add("--args=--quickPlayMultiplayer=localhost:" + serverPort);
-        if (headless) {
-            cmd.add("-Dorg.lwjgl.glfw.libname=");
-            cmd.add("-Djava.awt.headless=true");
-        }
+        cmd.add("--args=--quickPlayMultiplayer=127.0.0.1:" + serverPort);
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(clientModDir);
         pb.redirectErrorStream(false);
 
         if (headless) {
-            pb.environment().put("DISPLAY", ":99");
+            String existingDisplay = System.getenv("DISPLAY");
+            pb.environment().put("DISPLAY",
+                    (existingDisplay != null && !existingDisplay.isBlank()) ? existingDisplay : ":99");
             pb.environment().put("LIBGL_ALWAYS_SOFTWARE", "1");
         }
 
@@ -226,6 +224,23 @@ public class FabricClientManager implements AutoCloseable {
             if (logPoller != null) logPoller.join(2000);
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
+        }
+        // Persist client logs for CI artifacts / failure diagnosis.
+        try {
+            if (logsDir != null) {
+                logsDir.mkdirs();
+                java.nio.file.Files.writeString(
+                        new File(logsDir, "client-stdout.log").toPath(), getStdoutLog());
+                java.nio.file.Files.writeString(
+                        new File(logsDir, "client-stderr.log").toPath(), getStderrLog());
+                java.nio.file.Path latest = clientModDir.toPath().resolve("run").resolve("logs").resolve("latest.log");
+                if (java.nio.file.Files.exists(latest)) {
+                    java.nio.file.Files.copy(latest,
+                            new File(logsDir, "client-latest.log").toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        } catch (Exception ignored) {
         }
     }
 }

@@ -96,7 +96,10 @@ public final class Renderer {
             ScreenPoint center = worldToScreen(ball.x(), ball.y(), ball.z(), width, height);
             ScreenPoint edge = worldToScreen(ball.x() + ball.radius(), ball.y(), ball.z(), width, height);
             if (center == null || edge == null) continue;
-            int radius = Math.max(1, (int) Math.round(Math.hypot(edge.x - center.x, edge.y - center.y)));
+            double hyp = Math.hypot(edge.x - center.x, edge.y - center.y);
+            if (!Double.isFinite(hyp)) continue;
+            int radius = Math.max(1, (int) Math.round(hyp));
+            radius = Math.min(radius, Math.max(width, height));
             drawCircle(drawContext, center.x, center.y, radius, ball.color());
         }
 
@@ -380,7 +383,7 @@ public final class Renderer {
         // sampled more densely (reduces blocky, pixelated appearance).
         double dx = x2 - x1;
         double dy = y2 - y1;
-        int steps = Math.max(1, (int) Math.ceil(Math.hypot(dx, dy)));
+        int steps = Math.max(1, Math.min((int) Math.ceil(Math.hypot(dx, dy)), 4096));
         int radius = Math.max(1, (int) Math.ceil(width / 2.0));
         for (int i = 0; i <= steps; i++) {
             double t = steps == 0 ? 0.0 : (double) i / steps;
@@ -391,6 +394,10 @@ public final class Renderer {
     }
 
     private static void drawCircle(DrawContext drawContext, int centerX, int centerY, int radius, int color) {
+        // Clamp to a sane maximum: a projected 3D radius (or a bad projection)
+        // can be enormous, and the nested loop below is O(r^2) and would hang
+        // the render thread at 100% CPU.
+        radius = Math.max(1, Math.min(radius, 4096));
         int r2 = radius * radius;
         for (int y = -radius; y <= radius; y++) {
             for (int x = -radius; x <= radius; x++) {
