@@ -58,6 +58,20 @@ sourceSets {
             srcDirs = ['src/main/java', 'src/capabilities']
         }
     }
+    integrationTest {
+        java {
+            srcDirs = ['src/integration-test/java']
+        }
+        resources {
+            srcDirs = ['src/integration-test/resources']
+        }
+        compileClasspath += main.output + test.output
+        runtimeClasspath += main.output + test.output
+    }
+}
+
+dependencies {
+    integrationTestImplementation 'com.google.code.gson:gson:2.10.1'
 }
 
 def mcVersion = (project.findProperty('mcVersion') ?: project.minecraft_version).toString()
@@ -87,6 +101,47 @@ java {
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+tasks.register('integrationTest', JavaExec) {
+    dependsOn tasks.named('shadowJar')
+    group = 'verification'
+    description = 'Runs integration tests against a Paper server and Fabric client'
+
+    def integrationTestDir = file("${buildDir}/integration-test")
+    def serverDir = file("${integrationTestDir}/server")
+    def clientDir = file("${integrationTestDir}/client")
+    def logsDir = file("${integrationTestDir}/logs")
+
+    classpath = sourceSets.integrationTest.runtimeClasspath
+    mainClass = 'com.pyjavabridge.client.integration.IntegrationTestOrchestrator'
+
+    doFirst {
+        serverDir.mkdirs()
+        clientDir.mkdirs()
+        logsDir.mkdirs()
+    }
+
+    jvmArgs = [
+        '-Dpjb.test.server.dir=' + serverDir.absolutePath,
+        '-Dpjb.test.client.dir=' + clientDir.absolutePath,
+        '-Dpjb.test.logs.dir=' + logsDir.absolutePath,
+        '-Dpjb.test.mod.jar=' + tasks.named('shadowJar').get().archiveFile.get().asFile.absolutePath,
+        '-Dpjb.test.server.plugin.jar=' + project.findProperty('serverPluginJar') ?: '',
+        '-DclientModDir=' + project.projectDir.absolutePath,
+        '-Dpjb.test.only=' + (project.findProperty('only') ?: ''),
+        '-DapiManifest=' + file('../tests/integration/api_manifest.json').absolutePath,
+    ]
+
+    args = [
+        '--server-dir', serverDir.absolutePath,
+        '--client-dir', project.projectDir.absolutePath,
+        '--logs-dir', logsDir.absolutePath,
+        '--mod-jar', tasks.named('shadowJar').get().archiveFile.get().asFile.absolutePath,
+        '--server-plugin-jar', project.findProperty('serverPluginJar') ?: '',
+        '--paper-jar', project.findProperty('paperJar') ?: '',
+        '--fabric-loader-jar', project.findProperty('fabricLoaderJar') ?: '',
+    ]
 }
 
 // Produce a small shaded jar that contains only msgpack and very little else.
