@@ -67,14 +67,6 @@ public class PaperServerManager implements AutoCloseable {
         Path pluginDest = pluginsDir.resolve("pyjavabridge.jar");
         Files.copy(pluginJar.toPath(), pluginDest, StandardCopyOption.REPLACE_EXISTING);
 
-        // Copy the server-side Python API self-test script into scripts/ (test only).
-        Path scriptsDir = pluginsDir.resolve("PyJavaBridge").resolve("scripts");
-        Files.createDirectories(scriptsDir);
-        Path selftest = Path.of("../tests/integration/fixtures/python/api_selftest.py").toAbsolutePath().normalize();
-        if (Files.exists(selftest)) {
-            Files.copy(selftest, scriptsDir.resolve("api_selftest.py"), StandardCopyOption.REPLACE_EXISTING);
-        }
-
         // Write eula.txt
         Files.writeString(serverDir.toPath().resolve("eula.txt"), "eula=true\n");
 
@@ -86,8 +78,11 @@ public class PaperServerManager implements AutoCloseable {
         props.append("difficulty=peaceful\n");
         props.append("spawn-protection=0\n");
         props.append("enable-query=false\n");
-        props.append("level-name=world\n");
-        props.append("view-distance=6\n");
+        props.append("view-distance=4\n");
+        props.append("simulation-distance=5\n");
+        props.append("level-seed=12345\n");
+        props.append("level-type=minecraft\\:flat\n");
+        props.append("generate-structures=false\n");
         props.append("max-players=10\n");
         props.append("allow-flight=false\n");
         props.append("motd=PJB Integration Test Server\n");
