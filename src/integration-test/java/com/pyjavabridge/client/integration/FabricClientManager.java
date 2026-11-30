@@ -67,7 +67,7 @@ public class FabricClientManager implements AutoCloseable {
                 "narrator:0",
                 "maxFps:10",
                 "renderDistance:4",
-                "simulationDistance:4",
+                "simulationDistance:5",
                 "graphicsMode:0",
                 "ao:false",
                 "renderClouds:false",

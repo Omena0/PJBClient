@@ -130,6 +130,7 @@ tasks.register('integrationTest', JavaExec) {
         '-Dpjb.test.server.plugin.jar=' + project.findProperty('serverPluginJar') ?: '',
         '-DclientModDir=' + project.projectDir.absolutePath,
         '-Dpjb.test.only=' + (project.findProperty('only') ?: ''),
+        '-Dpjb.test.matrixLimit=' + (project.findProperty('matrixLimit') ?: '0'),
         '-DapiManifest=' + file('../tests/integration/api_manifest.json').absolutePath,
     ]
 
