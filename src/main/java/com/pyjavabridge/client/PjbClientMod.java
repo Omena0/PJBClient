@@ -166,6 +166,27 @@ public class PjbClientMod implements ClientModInitializer {
     public static SandboxManager sandboxManager() { return SANDBOX_MANAGER; }
     public static PermissionManager permissionManager() { return PERMISSION_MANAGER; }
 
+    /** Test-mode flag: enabled only via env PJB_TEST_MODE / system property
+     *  pjb.testMode. Never active in normal gameplay. */
+    public static final boolean TEST_MODE = Boolean.getBoolean("pjb.testMode")
+            || "1".equals(System.getenv().getOrDefault("PJB_TEST_MODE", ""))
+            || "true".equalsIgnoreCase(System.getenv().getOrDefault("PJB_TEST_MODE", ""));
+
+    /** Test-only: send a permission decision to the server without a UI prompt. */
+    public static void sendPermissionDecision(int requestId, boolean allowed, List<String> granted) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", "ok");
+        body.put("allowed", allowed);
+        body.put("remember", false);
+        body.put("granted_capabilities", allowed ? granted : List.of());
+        try {
+            byte[] out = FrameCodec.encode(PacketTypes.PERMISSION_DECISION, 0, requestId, body);
+            ClientNetworkBridge.sendRaw(out);
+        } catch (IOException ex) {
+            LOGGER.error("Failed to encode/send permission decision", ex);
+        }
+    }
+
     private static void handleClientPermissionDecision(int requestId, boolean allowed) {
         List<String> caps = RUNTIME.consumePermissionPromptForDecision(requestId, allowed, false);
         Map<String, Object> body = new LinkedHashMap<>();

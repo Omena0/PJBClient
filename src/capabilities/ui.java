@@ -239,6 +239,11 @@ public final class ui {
         // never come.
         timeoutMs = Math.min(timeoutMs, 30_000);
 
+        if (com.pyjavabridge.client.PjbClientMod.TEST_MODE) {
+            // Test mode: answer immediately without a UI prompt (no blocking).
+            return ClientRuntime.ok(Map.of("accepted", true, "remember", false, "timed_out", false));
+        }
+
         int reqId = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean accepted = new AtomicBoolean(false);

@@ -81,6 +81,7 @@ public class FabricClientManager implements AutoCloseable {
         pb.directory(clientModDir);
         pb.redirectErrorStream(false);
 
+        pb.environment().put("PJB_TEST_MODE", "1");
         if (headless) {
             String existingDisplay = System.getenv("DISPLAY");
             pb.environment().put("DISPLAY",

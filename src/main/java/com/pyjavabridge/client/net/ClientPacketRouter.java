@@ -92,6 +92,13 @@ public class ClientPacketRouter {
         try { if (sandboxManager != null) sandboxManager.tryStartPendingScripts(); } catch (Exception ignored) {}
         try { tryStartPendingScripts(); } catch (Exception ignored) {}
 
+        // Test mode: auto-accept the permission decision and skip the chat
+        // prompt / manual click entirely.
+        if (com.pyjavabridge.client.PjbClientMod.TEST_MODE) {
+            com.pyjavabridge.client.PjbClientMod.sendPermissionDecision(frame.requestId(), true, requested);
+            return null;
+        }
+
         // Post a single-line, styled chat prompt and register a lightweight
         // permission prompt entry in the runtime. Clicking the action chips
         // triggers a client-side command which the client mod registers and
