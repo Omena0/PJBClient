@@ -115,7 +115,6 @@ public class IntegrationTestOrchestrator {
             final java.util.List<IntegrationTest> tests = new java.util.ArrayList<>();
 
             tests.add(new ConnectionIntegrationTest(server, client));
-            tests.add(new PythonApiIntegrationTest(server, client));
             tests.add(new LifecycleIntegrationTest(server, client));
 
             tests.add(new CapabilitiesIntegrationTest(server, client));
@@ -167,6 +166,9 @@ public class IntegrationTestOrchestrator {
             tests.add(new ProtocolRobustnessIntegrationTest(server, client));
             tests.add(new PermissionRevocationIntegrationTest(server, client));
             tests.add(new CapabilityMatrixIntegrationTest(server, client));
+            // Run the Python API tier LAST so its client-state mutations cannot
+            // degrade the capability matrix (which runs on the fresh client).
+            tests.add(new PythonApiIntegrationTest(server, client));
 
             int total = 0;
             for (IntegrationTest t : tests) {
