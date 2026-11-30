@@ -6,10 +6,12 @@ import com.pyjavabridge.client.runtime.ClientRuntime;
 import java.util.Map;
 
 public final class microphone {
-    private microphone() {}
+    private microphone() { }
 
     public static Object start(CommandContext context, Map<String, Object> args) {
-        String sid = args.get("stream_id") == null ? context.runtime().newHandle("mic") : String.valueOf(args.get("stream_id"));
+        String sid = args.get("stream_id") == null ? context.runtime().newHandle("mic")
+                : String.valueOf(args.get("stream_id"));
+
         return ClientRuntime.ok(Map.of("stream_id", sid));
     }
 
@@ -20,7 +22,9 @@ public final class microphone {
 
     public static Object set_mute(CommandContext context, Map<String, Object> args) {
         boolean muted = false;
-        if (args.get("muted") instanceof Boolean b) muted = b;
+        if (args.get("muted") instanceof Boolean b)
+            muted = b;
+
         return ClientRuntime.ok(Map.of("muted", muted));
     }
 

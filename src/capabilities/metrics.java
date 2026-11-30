@@ -13,11 +13,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class metrics {
     private static final Method FPS_METHOD = resolveFpsMethod();
     private static final Field FPS_FIELD = resolveFpsField();
+
     private static final Map<Class<?>, Method> PLAYER_LIST_ENTRY_CACHE = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Method> LATENCY_METHOD_CACHE = new ConcurrentHashMap<>();
 
-    private metrics() {
-    }
+    private metrics() { }
 
     public static Object get(CommandContext context, Map<String, Object> args) {
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -71,8 +71,7 @@ public final class metrics {
                 if (v instanceof Number n) {
                     return n.intValue();
                 }
-            } catch (Throwable ignored) {
-            }
+            } catch (Throwable ignored) { }
         }
 
         if (FPS_FIELD != null) {
@@ -81,8 +80,7 @@ public final class metrics {
                 if (v instanceof Number n) {
                     return n.intValue();
                 }
-            } catch (Throwable ignored) {
-            }
+            } catch (Throwable ignored) { }
         }
 
         return 0;
@@ -128,8 +126,7 @@ public final class metrics {
             if (latency instanceof Number n) {
                 return n.intValue();
             }
-        } catch (Throwable ignored) {
-        }
+        } catch (Throwable ignored) { }
 
         return -1;
     }

@@ -26,8 +26,7 @@ public final class particles {
         }
     }
 
-    private particles() {
-    }
+    private particles() { }
 
     public static Object spawn(CommandContext context, Map<String, Object> args) {
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -63,21 +62,24 @@ public final class particles {
             double x = baseX + (spreadX <= 0.0 ? 0.0 : rnd.nextDouble(-spreadX, spreadX));
             double y = baseY + (spreadY <= 0.0 ? 0.0 : rnd.nextDouble(-spreadY, spreadY));
             double z = baseZ + (spreadZ <= 0.0 ? 0.0 : rnd.nextDouble(-spreadZ, spreadZ));
+
             if (spawnParticle(mc, effect, force, x, y, z, vx, vy, vz)) {
                 spawned++;
             }
         }
 
         return ClientRuntime.ok(Map.of(
-            "particle", particleName,
-            "requested", count,
-            "spawned", spawned
-        ));
+                "particle", particleName,
+                "requested", count,
+                "spawned", spawned));
     }
 
-    private static boolean spawnParticle(MinecraftClient mc, ParticleEffect effect, boolean force,
-                                         double x, double y, double z,
-                                         double vx, double vy, double vz) {
+    private static boolean spawnParticle(
+            MinecraftClient mc, ParticleEffect effect, boolean force,
+            double x, double y, double z,
+            double vx, double vy, double vz
+        ) {
+
         if (mc == null || mc.world == null || effect == null) {
             return false;
         }
@@ -97,7 +99,7 @@ public final class particles {
                 methods.addParticleForced.invoke(world, effect, false, x, y, z, vx, vy, vz);
                 return true;
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) { }
 
         return false;
     }
@@ -114,21 +116,23 @@ public final class particles {
             if (!"addParticle".equals(m.getName())) {
                 continue;
             }
+
             Class<?>[] pt = m.getParameterTypes();
             if (pt.length == 7
-                && ParticleEffect.class.isAssignableFrom(pt[0])
-                && areDoubles(pt, 1)) {
+                    && ParticleEffect.class.isAssignableFrom(pt[0])
+                    && areDoubles(pt, 1)) {
                 basic = m;
             } else if (pt.length == 8
-                       && ParticleEffect.class.isAssignableFrom(pt[0])
-                       && isBooleanType(pt[1])
-                       && areDoubles(pt, 2)) {
+                    && ParticleEffect.class.isAssignableFrom(pt[0])
+                    && isBooleanType(pt[1])
+                    && areDoubles(pt, 2)) {
                 forced = m;
             }
         }
 
         ParticleMethods resolved = new ParticleMethods(basic, forced);
         PARTICLE_METHOD_CACHE.put(worldClass, resolved);
+
         return resolved;
     }
 
@@ -152,6 +156,7 @@ public final class particles {
     private static ParticleEffect resolveParticleEffect(String rawName) {
         String name = normalizeParticleId(rawName);
         Identifier id;
+
         try {
             id = Identifier.of(name);
         } catch (Throwable ignored) {
@@ -159,7 +164,9 @@ public final class particles {
         }
 
         if (id != null) {
-            for (String clsName : new String[]{"net.minecraft.registry.Registries", "net.minecraft.util.registry.Registry"}) {
+            for (String clsName : new String[] { "net.minecraft.registry.Registries",
+                    "net.minecraft.util.registry.Registry" }) {
+
                 try {
                     Class<?> registryClass = Class.forName(clsName);
                     Object particleRegistry = registryClass.getField("PARTICLE_TYPE").get(null);
@@ -170,19 +177,18 @@ public final class particles {
                         if (found instanceof ParticleEffect pe) {
                             return pe;
                         }
-                    } catch (NoSuchMethodException ignored) {
-                    }
+
+                    } catch (NoSuchMethodException ignored) { }
 
                     try {
                         Method get = particleRegistry.getClass().getMethod("get", Object.class);
                         Object found = get.invoke(particleRegistry, id);
+
                         if (found instanceof ParticleEffect pe) {
                             return pe;
                         }
-                    } catch (NoSuchMethodException ignored) {
-                    }
-                } catch (Throwable ignored) {
-                }
+                    } catch (NoSuchMethodException ignored) { }
+                } catch (Throwable ignored) { }
             }
         }
 
@@ -210,9 +216,10 @@ public final class particles {
         if (raw == null || raw.isBlank()) {
             return "minecraft:smoke";
         }
+        
         return raw.contains(":") ? raw : "minecraft:" + raw;
     }
-
+    
     private static String asString(Object value) {
         return value == null ? "" : String.valueOf(value);
     }
@@ -221,9 +228,11 @@ public final class particles {
         if (value instanceof Number n) {
             return n.doubleValue();
         }
+
         if (value == null) {
             return fallback;
         }
+
         try {
             return Double.parseDouble(String.valueOf(value));
         } catch (Exception ignored) {
@@ -235,9 +244,11 @@ public final class particles {
         if (value instanceof Boolean b) {
             return b;
         }
+
         if (value == null) {
             return false;
         }
+
         return "true".equalsIgnoreCase(String.valueOf(value));
     }
 }

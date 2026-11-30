@@ -10,12 +10,12 @@ import net.minecraft.client.util.InputUtil;
 import java.util.Map;
 
 public final class keybinds {
-    private keybinds() {
-    }
+    private keybinds() { }
 
     public static Object register(CommandContext context, Map<String, Object> args) {
         String bind = args.get("bind") == null ? "" : String.valueOf(args.get("bind"));
         String key = args.get("key") == null ? "" : String.valueOf(args.get("key"));
+
         if (bind.isBlank()) {
             return context.fail("bind is required", "INVALID_BIND");
         }
@@ -28,38 +28,44 @@ public final class keybinds {
         KeyBinding.Category category;
         try {
             category = null;
+
             // Try to find a static factory that takes a single String and returns Category
             for (java.lang.reflect.Method m : KeyBinding.Category.class.getDeclaredMethods()) {
                 if (java.lang.reflect.Modifier.isStatic(m.getModifiers())
                         && m.getParameterCount() == 1
                         && m.getParameterTypes()[0] == String.class
                         && KeyBinding.Category.class.isAssignableFrom(m.getReturnType())) {
-                    m.setAccessible(true);
+
+                            m.setAccessible(true);
                     category = (KeyBinding.Category) m.invoke(null, "category.pjb");
                     break;
                 }
             }
+
             // Fallback: try a single-String constructor
             if (category == null) {
                 for (java.lang.reflect.Constructor<?> ctor : KeyBinding.Category.class.getDeclaredConstructors()) {
                     if (ctor.getParameterCount() == 1 && ctor.getParameterTypes()[0] == String.class) {
                         ctor.setAccessible(true);
+
                         category = (KeyBinding.Category) ctor.newInstance("category.pjb");
                         break;
                     }
                 }
             }
-            if (category == null) throw new RuntimeException("Unable to construct KeyBinding.Category for category.pjb");
+            if (category == null)
+                throw new RuntimeException("Unable to construct KeyBinding.Category for category.pjb");
+
         } catch (ReflectiveOperationException e) {
             throw new RuntimeException(e);
         }
 
         KeyBinding keyBinding = new KeyBinding(
-            "key.pjb." + bind,
-            InputUtil.Type.KEYSYM,
-            keyCode,
-            category
-        );
+                "key.pjb." + bind,
+                InputUtil.Type.KEYSYM,
+                keyCode,
+                category);
+
         KeyBindingHelper.registerKeyBinding(keyBinding);
         context.runtime().keybinds().put(bind, keyBinding);
 
@@ -68,12 +74,14 @@ public final class keybinds {
 
     public static Object unregister(CommandContext context, Map<String, Object> args) {
         String bind = args.get("bind") == null ? "" : String.valueOf(args.get("bind"));
+
         if (bind.isBlank()) {
             return context.fail("bind is required", "INVALID_BIND");
         }
 
         context.runtime().keybindSubscriptions().remove(bind);
         context.runtime().keybinds().remove(bind);
+
         return ClientRuntime.ok(Map.of("bind", bind));
     }
 }
