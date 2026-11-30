@@ -60,6 +60,26 @@ public class FabricClientManager implements AutoCloseable {
         Path configDir = clientModDir.toPath().resolve("run").resolve("config");
         Files.createDirectories(configDir);
 
+        // Deterministic, low-cost client settings for automated runs (isolated
+        // from any personal Minecraft instance). Kept to well-known option keys.
+        Path optionsFile = clientModDir.toPath().resolve("run").resolve("options.txt");
+        String options = String.join("\n",
+                "narrator:0",
+                "maxFps:10",
+                "renderDistance:4",
+                "simulationDistance:4",
+                "graphicsMode:0",
+                "ao:false",
+                "renderClouds:false",
+                "particles:2",
+                "entityShadows:false",
+                "soundCategory_master:0.0",
+                "guiScale:1",
+                "fullscreen:false",
+                "pauseOnLostFocus:false",
+                "");
+        try { Files.writeString(optionsFile, options); } catch (IOException ignored) {}
+
         // Remove stale latest.log so we don't detect old connection markers
         Path logsDir = clientModDir.toPath().resolve("run").resolve("logs");
         if (Files.isDirectory(logsDir)) {
@@ -75,7 +95,8 @@ public class FabricClientManager implements AutoCloseable {
         cmd.add("./gradlew");
         cmd.add(":runClient");
         cmd.add("--console=plain");
-        cmd.add("--args=--quickPlayMultiplayer=127.0.0.1:" + serverPort);
+        // Use the repo-supported Quick Play path (configures Loom runClient args).
+        cmd.add("-PquickPlayMultiplayer=127.0.0.1:" + serverPort);
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(clientModDir);
@@ -204,6 +225,10 @@ public class FabricClientManager implements AutoCloseable {
 
     public File getLogsDir() {
         return logsDir;
+    }
+
+    public java.nio.file.Path getLatestLog() {
+        return clientModDir.toPath().resolve("run").resolve("logs").resolve("latest.log");
     }
 
     @Override
