@@ -117,80 +117,100 @@ public class IntegrationTestOrchestrator {
             log("");
 
             final String only = System.getProperty("pjb.test.only", "");
+            final java.util.List<IntegrationTest> tests = new java.util.ArrayList<>();
 
             // Connection & lifecycle
-            addTest(results, only, new ConnectionIntegrationTest(server, client));
+            tests.add(new ConnectionIntegrationTest(server, client));
             // Server-side Python API functional self-test (run early: fresh handles)
-            addTest(results, only, new PythonApiIntegrationTest(server, client));
-            addTest(results, only, new LifecycleIntegrationTest(server, client));
+            tests.add(new PythonApiIntegrationTest(server, client));
+            tests.add(new LifecycleIntegrationTest(server, client));
 
             // Core API
-            addTest(results, only, new CapabilitiesIntegrationTest(server, client));
-            addTest(results, only, new CommandIntegrationTest(server, client));
-            addTest(results, only, new SessionIntegrationTest(server, client));
+            tests.add(new CapabilitiesIntegrationTest(server, client));
+            tests.add(new CommandIntegrationTest(server, client));
+            tests.add(new SessionIntegrationTest(server, client));
 
             // Permissions
-            addTest(results, only, new PermissionIntegrationTest(server, client));
+            tests.add(new PermissionIntegrationTest(server, client));
 
             // Scripts
-            addTest(results, only, new ScriptIntegrationTest(server, client));
-            addTest(results, only, new WasmIntegrationTest(server, client));
-            addTest(results, only, new ScriptControlIntegrationTest(server, client));
+            tests.add(new ScriptIntegrationTest(server, client));
+            tests.add(new WasmIntegrationTest(server, client));
+            tests.add(new ScriptControlIntegrationTest(server, client));
 
             // Data
-            addTest(results, only, new CustomDataIntegrationTest(server, client));
-            addTest(results, only, new RequestDataIntegrationTest(server, client));
+            tests.add(new CustomDataIntegrationTest(server, client));
+            tests.add(new RequestDataIntegrationTest(server, client));
 
             // Client prefs & UI
-            addTest(results, only, new ClientPrefIntegrationTest(server, client));
-            addTest(results, only, new UIIntegrationTest(server, client));
+            tests.add(new ClientPrefIntegrationTest(server, client));
+            tests.add(new UIIntegrationTest(server, client));
 
             // World/Gameplay
-            addTest(results, only, new RaycastIntegrationTest(server, client));
-            addTest(results, only, new EntitiesIntegrationTest(server, client));
-            addTest(results, only, new ParticlesIntegrationTest(server, client));
-            addTest(results, only, new MetricsIntegrationTest(server, client));
+            tests.add(new RaycastIntegrationTest(server, client));
+            tests.add(new EntitiesIntegrationTest(server, client));
+            tests.add(new ParticlesIntegrationTest(server, client));
+            tests.add(new MetricsIntegrationTest(server, client));
 
             // Network, Chat, Commands
-            addTest(results, only, new NetworkIntegrationTest(server, client));
-            addTest(results, only, new ChatIntegrationTest(server, client));
-            addTest(results, only, new CommandsIntegrationTest(server, client));
+            tests.add(new NetworkIntegrationTest(server, client));
+            tests.add(new ChatIntegrationTest(server, client));
+            tests.add(new CommandsIntegrationTest(server, client));
 
             // Input
-            addTest(results, only, new KeybindsIntegrationTest(server, client));
+            tests.add(new KeybindsIntegrationTest(server, client));
 
             // Media
-            addTest(results, only, new AudioIntegrationTest(server, client));
-            addTest(results, only, new MicrophoneIntegrationTest(server, client));
+            tests.add(new AudioIntegrationTest(server, client));
+            tests.add(new MicrophoneIntegrationTest(server, client));
 
             // Drawing
-            addTest(results, only, new Draw2DIntegrationTest(server, client));
-            addTest(results, only, new Draw3DIntegrationTest(server, client));
+            tests.add(new Draw2DIntegrationTest(server, client));
+            tests.add(new Draw3DIntegrationTest(server, client));
 
             // Texture, Animate, Voice, HUD
-            addTest(results, only, new TextureIntegrationTest(server, client));
-            addTest(results, only, new AnimateIntegrationTest(server, client));
-            addTest(results, only, new VoiceIntegrationTest(server, client));
-            addTest(results, only, new HUDIntegrationTest(server, client));
+            tests.add(new TextureIntegrationTest(server, client));
+            tests.add(new AnimateIntegrationTest(server, client));
+            tests.add(new VoiceIntegrationTest(server, client));
+            tests.add(new HUDIntegrationTest(server, client));
 
             // Player, Inventory, Storage, Logger
-            addTest(results, only, new PlayerIntegrationTest(server, client));
-            addTest(results, only, new InventoryIntegrationTest(server, client));
-            addTest(results, only, new StorageIntegrationTest(server, client));
-            addTest(results, only, new LoggingIntegrationTest(server, client));
+            tests.add(new PlayerIntegrationTest(server, client));
+            tests.add(new InventoryIntegrationTest(server, client));
+            tests.add(new StorageIntegrationTest(server, client));
+            tests.add(new LoggingIntegrationTest(server, client));
 
             // Timers & Events
-            addTest(results, only, new TimersIntegrationTest(server, client));
-            addTest(results, only, new EventsIntegrationTest(server, client));
+            tests.add(new TimersIntegrationTest(server, client));
+            tests.add(new EventsIntegrationTest(server, client));
 
             // Protocol robustness
-            addTest(results, only, new ProtocolRobustnessIntegrationTest(server, client));
+            tests.add(new ProtocolRobustnessIntegrationTest(server, client));
 
             // Permission revocation: grant -> invoke -> revoke -> denied
-            addTest(results, only, new PermissionRevocationIntegrationTest(server, client));
+            tests.add(new PermissionRevocationIntegrationTest(server, client));
 
             // Exhaustive capability matrix: every registered capability, denied + granted
-            addTest(results, only, new CapabilityMatrixIntegrationTest(server, client));
+            tests.add(new CapabilityMatrixIntegrationTest(server, client));
+
+            int total = 0;
+            for (IntegrationTest t : tests) {
+                String nm = t.getClass().getSimpleName();
+                if (only == null || only.isEmpty() || nm.contains(only)) total++;
+            }
+            sendChat(server, "Running " + total + " integration test(s)...", "yellow");
+
+            int idx = 0;
+            for (IntegrationTest t : tests) {
+                String nm = t.getClass().getSimpleName();
+                if (!(only == null || only.isEmpty() || nm.contains(only))) continue;
+                idx++;
+                TestResult r = runWithTiming(t);
+                results.add(r);
+                sendChat(server,
+                        String.format("[%d/%d] %s: %s", idx, total, nm, r.isPassed() ? "PASS" : "FAIL"),
+                        r.isPassed() ? "green" : "red");
+            }
 
             log("");
             log("=== Integration Test Results ===");
@@ -222,10 +242,17 @@ public class IntegrationTestOrchestrator {
         }
     }
 
-    private static void addTest(TestResultCollection results, String only, IntegrationTest test) {
-        String name = test.getClass().getSimpleName();
-        if (only == null || only.isEmpty() || name.contains(only)) {
-            results.add(runWithTiming(test));
+    /** Posts a coloured chat line to online players via the test-mode poller. */
+    private static void sendChat(PaperServerManager server, String message, String color) {
+        try {
+            java.io.File dir = new java.io.File(server.getServerDir(), "plugins/PyJavaBridge/test-requests");
+            dir.mkdirs();
+            String id = "chat_" + System.nanoTime();
+            String msgEsc = message.replace("\\", "\\\\").replace("\"", "\\\"");
+            String json = "{\"message\":\"" + msgEsc + "\",\"color\":\"" + color + "\"}";
+            java.nio.file.Files.writeString(new java.io.File(dir, id + ".json").toPath(), json);
+            java.nio.file.Files.writeString(new java.io.File(dir, id + ".request").toPath(), "{}");
+        } catch (Exception ignored) {
         }
     }
 
