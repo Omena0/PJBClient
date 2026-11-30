@@ -25,6 +25,8 @@ public class ClientNetworkBridge {
     private final ClientRuntime runtime;
 
     private volatile boolean connected;
+    private volatile boolean serverContacted;
+    private volatile long lastHelloMs;
 
     public ClientNetworkBridge(ClientPacketRouter router, ClientRuntime runtime) {
         this.router = router;
@@ -44,6 +46,7 @@ public class ClientNetworkBridge {
             context.client().execute(() -> {
                 try {
                     byte[] in = payload.data();
+                    serverContacted = true;
                     try {
                         PjbClientMod.LOGGER.info("Received client_mod packet S2C len={} payload_hex={}", in.length, hexPreview(in, 32));
                     } catch (Exception t) {
@@ -68,6 +71,17 @@ public class ClientNetworkBridge {
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             connected = true;
+            // Send the HELLO_ACK immediately, before any reflection-based
+            // server-address derivation, so the server always learns about
+            // this client promptly. The address-derived server id (best
+            // effort) is refined afterwards.
+            try {
+                sendRaw(FrameCodec.encode(PacketTypes.HELLO_ACK, 0, 0, Map.of(
+                        "status", "ok",
+                        "protocol", FrameCodec.PROTOCOL_VERSION
+                )));
+            } catch (Exception ignored) {
+            }
             try {
                 // Attempt to derive a stable server identifier from the connection address.
                 String serverAddr = null;
@@ -130,6 +144,8 @@ public class ClientNetworkBridge {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             // mark disconnected early so tick/send loops stop
             connected = false;
+            serverContacted = false;
+            lastHelloMs = 0L;
 
             // Run 'disconnect' event handlers for all running scripts, but
             // bound the total wait to 100ms. Each script's handler is
@@ -201,6 +217,22 @@ public class ClientNetworkBridge {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (!connected) {
                 return;
+            }
+
+            // Re-announce HELLO periodically until the server has contacted
+            // us, so a missed initial handshake (or a rejoin) self-heals.
+            if (!serverContacted) {
+                long now = System.currentTimeMillis();
+                if (now - lastHelloMs >= 1000L) {
+                    lastHelloMs = now;
+                    try {
+                        sendRaw(FrameCodec.encode(PacketTypes.HELLO_ACK, 0, 0, Map.of(
+                                "status", "ok",
+                                "protocol", FrameCodec.PROTOCOL_VERSION
+                        )));
+                    } catch (Exception ignored) {
+                    }
+                }
             }
 
             List<Map<String, Object>> outbound = runtime.drainOutboundData(32);

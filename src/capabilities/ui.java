@@ -233,7 +233,11 @@ public final class ui {
     public static Object prompt_confirm(CommandContext context, Map<String, Object> args) {
         String message = String.valueOf(args.getOrDefault("message", ""));
         boolean rememberDefault = args.getOrDefault("remember_option", Boolean.FALSE) instanceof Boolean b && b;
-        int timeoutMs = args.get("timeout_ms") instanceof Number n ? ((Number) n).intValue() : 60_000;
+        int timeoutMs = args.get("timeout_ms") instanceof Number n ? ((Number) n).intValue() : 30_000;
+        // Clamp the wait so a headless client never stalls the network thread
+        // longer than a bounded window waiting for a UI decision that will
+        // never come.
+        timeoutMs = Math.min(timeoutMs, 30_000);
 
         int reqId = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
         CountDownLatch latch = new CountDownLatch(1);
