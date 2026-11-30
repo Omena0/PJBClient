@@ -18,8 +18,8 @@ import java.nio.file.Files;
 public class PythonApiIntegrationTest extends IntegrationTest {
 
     /** Minimum behaviour-verified checks required (guards against silent skips). */
-    private static final int MIN_TOTAL = 30;
-    private static final int MIN_BEHAVIOUR = 28;
+    private static final int MIN_TOTAL = 43;
+    private static final int MIN_BEHAVIOUR = 41;
 
     public PythonApiIntegrationTest(PaperServerManager server, FabricClientManager client) {
         super(server, client);
