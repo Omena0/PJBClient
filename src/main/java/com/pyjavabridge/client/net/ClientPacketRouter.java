@@ -56,6 +56,7 @@ public class ClientPacketRouter {
             case PacketTypes.COMMAND_REQUEST -> handleCommand(frame);
             case PacketTypes.PERMISSION_REQUEST -> handlePermissionRequest(frame);
             case PacketTypes.SCRIPT_REGISTER -> handleScriptRegister(frame);
+            case PacketTypes.SCRIPT_MANIFEST -> handleScriptManifest(frame);
             case PacketTypes.CUSTOM_DATA -> handleCustomData(frame);
             case PacketTypes.STATUS_REQUEST -> FrameCodec.encode(PacketTypes.STATUS_RESPONSE, 0, frame.requestId(), Map.of(
                     "status", "ok", "protocol", TcpCodec.TCP_PROTOCOL_VERSION));
@@ -113,72 +114,28 @@ public class ClientPacketRouter {
         ClientDiagnostics.scriptInfo("Server requests permissions: %s. Use the chat buttons or /pjbperm %s accept|deny.",
                 String.join(", ", requested), frame.requestId());
 
-        // Grant permissions and start any pending sandbox scripts
-        permissions.setGrantedCapabilities(requested);
-        try { if (sandboxManager != null) sandboxManager.tryStartPendingScripts(); } catch (Exception ignored) {}
-        try { tryStartPendingScripts(); } catch (Exception ignored) {}
-
-        // Test mode: auto-accept the permission decision and skip the chat
-        // prompt / manual click entirely.
-        if (com.pyjavabridge.client.PjbClientMod.TEST_MODE) {
-            com.pyjavabridge.client.PjbClientMod.sendPermissionDecision(frame.requestId(), true, requested);
-            return null;
-        }
-
-        // Post a single-line, styled chat prompt and register a lightweight
-        // permission prompt entry in the runtime. Clicking the action chips
-        // triggers a client-side command which the client mod registers and
-        // that sends a PERMISSION_DECISION packet back to the server. No
-        // full-screen GUI is opened here.
-        net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
         final int reqId = frame.requestId();
+        java.util.Set<String> persisted = com.pyjavabridge.client.ClientPermissionStore.get(
+                commandContext.runtime() == null ? "" : commandContext.runtime().getServerId());
 
-        String capsText = String.join(", ", requested);
-        try {
-            final MutableText message = Text.literal("")
-                .append(Text.literal("==================================\n")
-                    .styled(s -> s.withColor(Formatting.DARK_GRAY).withBold(true)))
-                .append(Text.literal("Server Permission Request:\n")
-                    .styled(s -> s.withColor(Formatting.WHITE).withBold(true)))
-                .append(Text.literal("This server requests the following permissions:\n")
-                    .styled(s -> s.withColor(Formatting.WHITE).withBold(true)))
-                .append(Text.literal("- " + capsText + "\n")
-                    .styled(s -> s.withColor(Formatting.WHITE).withBold(true)));
-
-            Text accept = Text.literal("[ACCEPT]")
-                .styled(s -> s.withClickEvent(new ClickEvent.RunCommand("/pjbperm " + reqId + " accept")).withColor(Formatting.GREEN).withBold(true));
-            Text deny = Text.literal("[REJECT]")
-                .styled(s -> s.withClickEvent(new ClickEvent.RunCommand("/pjbperm " + reqId + " deny")).withColor(Formatting.RED).withBold(true));
-
-            message.append(Text.literal(" "));
-            message.append(accept);
-            message.append(Text.literal(" "));
-            message.append(deny);
-            message.append(Text.literal(" "));
-            message.append(Text.literal("==================================")
-                    .styled(s -> s.withColor(Formatting.DARK_GRAY).withBold(true)));
-
-            if (mc != null && mc.inGameHud != null) {
-                mc.execute(() -> {
-                    try {
-                        mc.inGameHud.getChatHud().addMessage(message);
-                        try {
-                            if (commandContext.runtime() != null) {
-                                commandContext.runtime().dispatchChatEvent(message);
-                            }
-                        } catch (Throwable ignored) {}
-                    } catch (Throwable t) {
-                        // best-effort; ignore
-                    }
-                });
-            }
-        } catch (Throwable ignored) {
+        // Test mode and remembered grants bypass the UI, but still perform the
+        // normal grant/start callback.
+        if (com.pyjavabridge.client.PjbClientMod.TEST_MODE || persisted.containsAll(requested)) {
+            permissions.setGrantedCapabilities(requested);
+            try { if (sandboxManager != null) sandboxManager.tryStartPendingScripts(); } catch (Exception ignored) {}
+            try { tryStartPendingScripts(); } catch (Exception ignored) {}
+            com.pyjavabridge.client.PjbClientMod.sendPermissionDecision(reqId, true, requested);
+            return null;
         }
 
         commandContext.runtime().showPermissionPrompt(reqId, requested, reason, rememberDefault, (allowed, remember) -> {
             try {
                 if (allowed) {
                     permissions.setGrantedCapabilities(requested);
+                    if (remember) {
+                        com.pyjavabridge.client.ClientPermissionStore.remember(
+                                commandContext.runtime() == null ? "" : commandContext.runtime().getServerId(), requested);
+                    }
                     try { if (sandboxManager != null) sandboxManager.tryStartPendingScripts(); } catch (Exception ignored) {}
                     tryStartPendingScripts();
                 }
@@ -224,6 +181,47 @@ public class ClientPacketRouter {
                 }
             }
         }
+    }
+
+    private byte[] handleScriptManifest(FrameCodec.Frame frame) throws IOException {
+        Object scriptsValue = frame.body().get("scripts");
+        if (!(scriptsValue instanceof List<?> scripts)) {
+            return FrameCodec.encode(PacketTypes.ERROR, 0, frame.requestId(), Map.of(
+                    "status", "fail", "code", "INVALID_MANIFEST", "message", "scripts must be a list"));
+        }
+        String server = commandContext.runtime() == null ? "" : commandContext.runtime().getServerId();
+        List<String> missing = new ArrayList<>();
+        for (Object item : scripts) {
+            if (!(item instanceof Map<?, ?> map)) continue;
+            String name = asString(map.get("name"));
+            String hash = asString(map.get("hash"));
+            boolean auto = Boolean.parseBoolean(String.valueOf(map.get("auto_start")));
+            Map<String, Object> metadata = coerceMap(map.get("metadata"));
+            if (name == null || name.isBlank()) continue;
+            com.pyjavabridge.client.net.ClientScriptCache.Entry cached =
+                    com.pyjavabridge.client.net.ClientScriptCache.get(server, name);
+            if (cached != null && hash != null && hash.equals(cached.hash())) {
+                Map<String, Object> cachedBody = new LinkedHashMap<>();
+                cachedBody.put("name", cached.name());
+                cachedBody.put("source", cached.source());
+                cachedBody.put("auto_start", cached.autoStart());
+                try {
+                    cachedBody.put("metadata", new com.google.gson.Gson().fromJson(cached.metadataJson(), Map.class));
+                } catch (Exception ignored) {
+                    cachedBody.put("metadata", Map.of());
+                }
+                route(FrameCodec.encode(PacketTypes.SCRIPT_REGISTER, 0, 0, cachedBody));
+                ClientDiagnostics.info("script cache hit: " + name);
+            } else {
+                missing.add(name);
+            }
+        }
+        if (!missing.isEmpty()) {
+            Map<String, Object> request = new LinkedHashMap<>();
+            request.put("names", missing);
+            ClientNetworkBridge.sendRaw(FrameCodec.encode(PacketTypes.SCRIPT_SOURCE_REQUEST, 0, 0, request));
+        }
+        return null;
     }
 
     private byte[] handleScriptRegister(FrameCodec.Frame frame) throws IOException {
@@ -280,6 +278,13 @@ public class ClientPacketRouter {
             result.put("started", autoStart && allowed);
             result.put("kind", kind);
             if (!missing.isEmpty()) result.put("missing_capabilities", missing);
+            if (commandContext.runtime() != null && commandContext.runtime().getServerId() != null) {
+                String server = commandContext.runtime().getServerId();
+                com.pyjavabridge.client.net.ClientScriptCache.put(server,
+                        new com.pyjavabridge.client.net.ClientScriptCache.Entry(
+                                name, com.pyjavabridge.client.net.ClientScriptCache.hash(source), source,
+                                new com.google.gson.Gson().toJson(metadata), autoStart));
+            }
             return FrameCodec.encode(PacketTypes.SCRIPT_RESULT, 0, frame.requestId(), result);
         }
 

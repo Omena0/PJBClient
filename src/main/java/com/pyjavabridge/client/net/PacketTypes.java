@@ -19,4 +19,6 @@ public final class PacketTypes {
     public static final int STATUS_RESPONSE = 0x0D;
     public static final int SESSION_HELLO = 0x0E;
     public static final int SESSION_BIND = 0x0F;
+    public static final int SCRIPT_MANIFEST = 0x10;
+    public static final int SCRIPT_SOURCE_REQUEST = 0x11;
 }

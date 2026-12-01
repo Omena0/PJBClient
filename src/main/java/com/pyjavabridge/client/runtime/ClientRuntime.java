@@ -815,6 +815,11 @@ public class ClientRuntime {
         // chat-based packet-driven negotiation.
         PermissionPrompt prompt = new PermissionPrompt(requestId, List.copyOf(capabilities), reason == null ? "" : reason, rememberDefault, callback);
         permissionPrompts.put(requestId, prompt);
+        net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
+        if (mc != null) {
+            mc.execute(() -> mc.setScreen(new com.pyjavabridge.client.gui.PermissionScreen(
+                    requestId, prompt.capabilities, prompt.reason, prompt.remember)));
+        }
     }
 
     /**

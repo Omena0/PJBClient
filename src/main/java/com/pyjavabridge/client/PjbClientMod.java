@@ -47,6 +47,8 @@ public class PjbClientMod implements ClientModInitializer {
         LOGGER.info("PyJavaBridge Client Mod initializing (JS/WASM sandbox)");
         DeveloperConfig.load();
         com.pyjavabridge.client.net.ServerStatusCache.load();
+        ClientPermissionStore.load();
+        com.pyjavabridge.client.net.ClientScriptCache.load();
         COMMAND_CONTEXT = new CommandContext(RUNTIME, CAPABILITY_REGISTRY);
         SANDBOX_MANAGER = new SandboxManager(RUNTIME, CAPABILITY_REGISTRY, COMMAND_CONTEXT, PERMISSION_MANAGER);
         RUNTIME.setSandboxManager(SANDBOX_MANAGER);
@@ -166,6 +168,15 @@ public class PjbClientMod implements ClientModInitializer {
 
     public static ClientPacketRouter packetRouter() { return packetRouter; }
     public static ClientNetworkBridge networkBridge() { return networkBridge; }
+
+    public static void rememberPermissions(java.util.List<String> capabilities) {
+        String serverId = RUNTIME.getServerId();
+        ClientPermissionStore.remember(serverId, capabilities);
+    }
+
+    public static void sendPermissionDecision(int requestId, boolean allowed, boolean remember) {
+        handleClientPermissionDecision(requestId, allowed, remember);
+    }
     public static ClientRuntime runtime() { return RUNTIME; }
     public static SandboxManager sandboxManager() { return SANDBOX_MANAGER; }
     public static PermissionManager permissionManager() { return PERMISSION_MANAGER; }
@@ -192,11 +203,15 @@ public class PjbClientMod implements ClientModInitializer {
     }
 
     private static void handleClientPermissionDecision(int requestId, boolean allowed) {
-        List<String> caps = RUNTIME.consumePermissionPromptForDecision(requestId, allowed, false);
+        handleClientPermissionDecision(requestId, allowed, false);
+    }
+
+    private static void handleClientPermissionDecision(int requestId, boolean allowed, boolean remember) {
+        List<String> caps = RUNTIME.consumePermissionPromptForDecision(requestId, allowed, remember);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("allowed", allowed);
-        body.put("remember", false);
+        body.put("remember", remember);
         body.put("granted_capabilities", allowed ? caps : List.of());
         try {
             byte[] out = FrameCodec.encode(PacketTypes.PERMISSION_DECISION, 0, requestId, body);

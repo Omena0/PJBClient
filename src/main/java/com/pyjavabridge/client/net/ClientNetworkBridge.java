@@ -79,6 +79,7 @@ public class ClientNetworkBridge {
             if (client.getCurrentServerEntry() != null) {
                 String address = client.getCurrentServerEntry().address;
                 String key = ServerStatusCache.key(ClientTcpTransport.hostOf(address), ClientTcpTransport.portOf(address));
+                runtime.setServerId(key);
                 ServerStatusCache.Entry cached = ServerStatusCache.get(key);
                 if (cached == null) {
                     ServerStatusProbe.probe(ClientTcpTransport.hostOf(address), ClientTcpTransport.portOf(address),
