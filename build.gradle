@@ -182,17 +182,30 @@ tasks.register('copyDistJar', Copy) {
     rename { "pjb_client-${mcVersion}-${modVersion}.jar" }
 }
 
+def devOwner = (System.getProperty('user.name') ?: '').equalsIgnoreCase('omena0')
+def quickMcDir = new File(System.getProperty('user.home'), 'QuickMC/.minecraft')
+
 tasks.register('deployToMinecraft', Copy) {
     dependsOn tasks.named('remapJar')
-    def modsDir = System.getProperty('user.home') + "/.minecraft/mods"
+    onlyIf { devOwner && quickMcDir.exists() }
+    def modsDir = new File(quickMcDir, 'mods')
     def jarName = "pjb_client-${mcVersion}-${modVersion}.jar"
     from tasks.named('remapJar').flatMap { it.archiveFile }
     into modsDir
     rename { jarName }
     doFirst {
-        file(modsDir).mkdirs()
-        def oldJars = file(modsDir).listFiles()?.findAll { it.name.startsWith("pjb_client-") && it.name != jarName } ?: []
+        if (!devOwner) {
+            println "Skipping client mod deployment: local user '${System.getProperty('user.name')}' is not omena0."
+            return
+        }
+        if (!quickMcDir.exists()) {
+            println "Skipping client mod deployment: ${quickMcDir} does not exist."
+            return
+        }
+        modsDir.mkdirs()
+        def oldJars = modsDir.listFiles()?.findAll { it.name.startsWith("pjb_client-") && it.name != jarName } ?: []
         oldJars.each { it.delete() }
+        println "Deploying client mod JAR to ${modsDir}"
     }
 }
 
