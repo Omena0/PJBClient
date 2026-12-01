@@ -28,10 +28,13 @@ public final class ServerStatusProbe {
                 socket.setSoTimeout(timeoutMs);
                 OutputStream out = socket.getOutputStream();
                 InputStream in = socket.getInputStream();
-                String username = net.minecraft.client.MinecraftClient.getInstance().getSession() == null ? ""
-                        : net.minecraft.client.MinecraftClient.getInstance().getSession().getUsername();
+                var mc = net.minecraft.client.MinecraftClient.getInstance();
+                String username = mc == null || mc.getSession() == null ? "" : mc.getSession().getUsername();
+                boolean hasSession = mc != null && mc.getSession() != null && mc.getSession().getUuidOrNull() != null;
+                java.util.UUID clientUuid = hasSession ? mc.getSession().getUuidOrNull() : java.util.UUID.randomUUID();
                 TcpCodec.writeFrame(out, TcpCodec.encode(PacketTypes.STATUS_REQUEST, 0, 1,
-                        Map.of("username", username,
+                        Map.of("uuid", clientUuid.toString(),
+                                "username", username,
                                 "client", Map.of("version", "pjb_client", "protocol", TcpCodec.TCP_PROTOCOL_VERSION))));
                 byte[] response = TcpCodec.readFrame(in);
                 if (response == null) throw new IOException("Status connection closed without a response");
