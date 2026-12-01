@@ -122,7 +122,7 @@ public class ClientPacketRouter {
         boolean rememberDefault = boolValue(frame.body().get("remember_prompt"), false);
         ClientDiagnostics.info("permission request: capabilities={} reason={} remember_default={} req={}",
                 requested, reason, rememberDefault, frame.requestId());
-        ClientDiagnostics.scriptInfo("Server requests permissions: %s. Use the chat buttons or /pjbperm %s accept|deny.",
+        ClientDiagnostics.scriptInfo("Server requests permissions: %s. Answer on the permission screen.",
                 String.join(", ", requested), frame.requestId());
 
         final int reqId = frame.requestId();

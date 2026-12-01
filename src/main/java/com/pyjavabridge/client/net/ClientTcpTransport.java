@@ -9,6 +9,9 @@ import net.minecraft.client.network.ServerInfo;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.LinkedHashMap;
@@ -130,6 +133,7 @@ public final class ClientTcpTransport {
                 throw new IOException("Session bind failed: " + body);
             }
             bound = true;
+            ScheduledExecutorService heartbeat = startHeartbeat(out);
             if (PjbClientMod.networkBridge() != null) {
                 PjbClientMod.networkBridge().markServerContacted();
             }
@@ -144,8 +148,10 @@ public final class ClientTcpTransport {
                 byte[] reply = router.route(logical);
                 if (reply != null && reply.length > 0) {
                     FrameCodec.Frame replyFrame = FrameCodec.decode(reply);
-                    TcpCodec.writeFrame(out, TcpCodec.encode(replyFrame.packetType(), replyFrame.flags(),
-                            replyFrame.requestId(), replyFrame.body()));
+                    synchronized (out) {
+                        TcpCodec.writeFrame(out, TcpCodec.encode(replyFrame.packetType(), replyFrame.flags(),
+                                replyFrame.requestId(), replyFrame.body()));
+                    }
                 }
             }
             return true;
@@ -154,6 +160,7 @@ public final class ClientTcpTransport {
             return false;
         } finally {
             bound = false;
+            stopHeartbeat();
             try {
                 if (socket != null) socket.close();
             } catch (IOException ignored) {
@@ -217,5 +224,37 @@ public final class ClientTcpTransport {
             }
         }
         return 25565;
+    }
+
+    private static final int HEARTBEAT_INTERVAL_SECONDS = 15;
+    private volatile ScheduledExecutorService heartbeatExecutor;
+
+    /**
+     * Sends a HEARTBEAT frame every {@link #HEARTBEAT_INTERVAL_SECONDS} seconds. The server echoes
+     * each one, so both sides see traffic well inside the read timeout and the server idle timeout.
+     */
+    private ScheduledExecutorService startHeartbeat(OutputStream out) {
+        ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "pjb-tcp-heartbeat");
+            thread.setDaemon(true);
+            return thread;
+        });
+        executor.scheduleAtFixedRate(() -> {
+            try {
+                synchronized (out) {
+                    TcpCodec.writeFrame(out, TcpCodec.encode(PacketTypes.HEARTBEAT, 0, 0, Map.of()));
+                }
+            } catch (IOException ex) {
+                ClientDiagnostics.debug("TCP heartbeat failed: {}", ex.getMessage());
+            }
+        }, HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
+        heartbeatExecutor = executor;
+        return executor;
+    }
+
+    private void stopHeartbeat() {
+        ScheduledExecutorService executor = heartbeatExecutor;
+        heartbeatExecutor = null;
+        if (executor != null) executor.shutdownNow();
     }
 }

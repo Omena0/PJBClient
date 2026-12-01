@@ -62,20 +62,6 @@ public class PjbClientMod implements ClientModInitializer {
         RUNTIME.setClientNetworkBridge(networkBridge);
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-            dispatcher.register(literal("pjbperm")
-                .then(argument("req", IntegerArgumentType.integer())
-                    .then(literal("accept").executes(ctx -> {
-                        int req = IntegerArgumentType.getInteger(ctx, "req");
-                        handleClientPermissionDecision(req, true);
-                        return 1;
-                    }))
-                    .then(literal("deny").executes(ctx -> {
-                        int req = IntegerArgumentType.getInteger(ctx, "req");
-                        handleClientPermissionDecision(req, false);
-                        return 1;
-                    }))
-                )
-            );
             try {
                 dispatcher.register(literal("pjb")
                     .then(argument("cmd", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes(ctx -> {
@@ -223,10 +209,6 @@ public class PjbClientMod implements ClientModInitializer {
         } catch (IOException ex) {
             LOGGER.error("Failed to encode/send permission decision", ex);
         }
-    }
-
-    private static void handleClientPermissionDecision(int requestId, boolean allowed) {
-        handleClientPermissionDecision(requestId, allowed, false);
     }
 
     private static void handleClientPermissionDecision(int requestId, boolean allowed, boolean remember) {
