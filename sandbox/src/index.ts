@@ -109,7 +109,12 @@ function makeApi() {
     // Player/client
     pjb.Player = function() { return makePlayer(); };
     pjb.client = pjb.client || {};
-    Object.assign(pjb.client, makePlayerProxy());
+    const clientPlayerProxy = makePlayerProxy();
+    // Copy accessor descriptors without reading them. Object.assign would invoke
+    // every player getter (and their permission checks) during API startup.
+    for (const key of Object.getOwnPropertyNames(clientPlayerProxy)) {
+        Object.defineProperty(pjb.client, key, Object.getOwnPropertyDescriptor(clientPlayerProxy, key)!);
+    }
     function makePlayer() { return makePlayerProxy(); }
     function makePlayerProxy() {
         const p: any = {};
@@ -128,7 +133,6 @@ function makeApi() {
         p.setVelocity = (v: any) => setF("velocity", v);
         p.setYaw = (v: any) => setF("yaw", v);
         p.setPitch = (v: any) => setF("pitch", v);
-        p.pos = p.getPos; // some scripts access differently
         return p;
     }
 
