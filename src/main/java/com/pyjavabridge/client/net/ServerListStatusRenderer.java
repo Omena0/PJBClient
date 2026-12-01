@@ -20,7 +20,8 @@ public final class ServerListStatusRenderer {
     public static Text motdText(Map<String, Object> body) {
         List<String> plain = motdLines(body);
         MutableText out = Text.literal("");
-        Object rich = body == null ? null : body.get("motd_lines");
+        Object rich = body == null ? null : body.get("motd");
+        if (rich instanceof Map<?, ?> motdMap) rich = motdMap.get("lines");
         if (rich instanceof List<?> list) {
             MutableText combined = Text.literal("");
             int lines = 0;
@@ -136,7 +137,8 @@ public final class ServerListStatusRenderer {
 
     public static List<String> motdLines(Map<String, Object> body) {
         List<String> lines = new ArrayList<>();
-        Object rich = body == null ? null : body.get("motd_lines");
+        Object rich = body == null ? null : body.get("motd");
+        if (rich instanceof Map<?, ?> motdMap) rich = motdMap.get("lines");
         if (rich instanceof List<?> list) {
             for (Object line : list) {
                 String text = stripComponent(line);
@@ -161,6 +163,20 @@ public final class ServerListStatusRenderer {
         Object online = body.get("online_players");
         Object max = body.get("max_players");
         return (online == null ? "?" : String.valueOf(online)) + "/" + (max == null ? "?" : String.valueOf(max));
+    }
+
+    public static byte[] background(Map<String, Object> body) {
+        if (body == null) return null;
+        Object motd = body.get("motd");
+        Object value = motd instanceof Map<?, ?> map ? map.get("background") : body.get("background");
+        if (!(value instanceof String text) || text.isBlank()) return null;
+        String base64 = text.startsWith("data:image/png;base64,") ? text.substring("data:image/png;base64,".length()) : text;
+        try {
+            byte[] png = java.util.Base64.getDecoder().decode(base64);
+            return isValidPng(png) && png.length <= 4_000_000 ? png : null;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     public static byte[] favicon(Map<String, Object> body) {

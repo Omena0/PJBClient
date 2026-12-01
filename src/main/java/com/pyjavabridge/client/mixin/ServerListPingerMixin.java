@@ -59,6 +59,7 @@ public class ServerListPingerMixin {
     private static void apply(ServerInfo entry, Map<String, Object> body) {
         ServerInfoAccessor accessor = (ServerInfoAccessor) entry;
         accessor.pjb$setLabel(ServerListStatusRenderer.motdText(body));
+        com.pyjavabridge.client.net.ServerListBackgrounds.put(entry.address, ServerListStatusRenderer.background(body));
         // TCP protocol v2 is not the Minecraft protocol. Keep the client's
         // real game protocol so the entry is not marked incompatible.
         accessor.pjb$setProtocolVersion(net.minecraft.SharedConstants.getGameVersion().protocolVersion());

@@ -16,8 +16,7 @@ class ServerListStatusRendererTest {
     @Test
     void rendersRichLinesAndFallsBackToFoldedMotd() {
         assertEquals(List.of("Line A", "Line B2"), ServerListStatusRenderer.motdLines(Map.of(
-                "motd", "ignored",
-                "motd_lines", List.of(Map.of("text", "Line A"), Map.of("text", "Line B", "extra", List.of(Map.of("text", "2")))))));
+                "motd", Map.of("lines", List.of(Map.of("text", "Line A"), Map.of("text", "Line B", "extra", List.of(Map.of("text", "2"))))))));
         assertEquals(List.of("one", "two"), ServerListStatusRenderer.motdLines(Map.of("motd", "one\ntwo")));
         assertEquals(List.of(), ServerListStatusRenderer.motdLines(null));
     }
