@@ -14,6 +14,10 @@ public class PermissionManager {
         }
     }
 
+    public void clear() {
+        grantedCapabilities.clear();
+    }
+
     public boolean has(String capability) {
         return grantedCapabilities.contains(capability);
     }

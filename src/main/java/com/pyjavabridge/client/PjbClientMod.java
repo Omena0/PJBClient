@@ -90,6 +90,7 @@ public class PjbClientMod implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(RUNTIME::tick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             try { SANDBOX_MANAGER.destroyAll(); } catch (Throwable ignored) {}
+            PERMISSION_MANAGER.clear();
             RUNTIME.onDisconnect();
         });
 
