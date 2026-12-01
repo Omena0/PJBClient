@@ -49,14 +49,18 @@ public class IntegrationTestOrchestrator {
             }
             log("Using port: " + serverPort);
 
-            String presetDisplay = System.getenv("DISPLAY");
-            if (testArgs.headless && (presetDisplay == null || presetDisplay.isBlank())) {
-                log("Starting Xvfb...");
-                xvfb = new ProcessBuilder("Xvfb", ":99", "-screen", "0", "1280x720x24")
+            if (testArgs.headless) {
+                String display = ":" + freeDisplayNumber();
+                log("Starting private Xvfb on " + display + " (no window appears on your screen)...");
+                xvfb = new ProcessBuilder("Xvfb", display, "-screen", "0", "1280x720x24", "-nolisten", "tcp")
                         .redirectErrorStream(true)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                         .start();
-                Thread.sleep(1500);
+                waitForDisplay(display);
+                FabricClientManager.setVirtualDisplay(display);
                 log("Xvfb started.");
+            } else {
+                FabricClientManager.setVirtualDisplay(null);
             }
 
             // ---- Paper ----
@@ -341,6 +345,7 @@ public class IntegrationTestOrchestrator {
                 case "--paper-jar" -> testArgs.paperJar = args[++i];
                 case "--fabric-loader-jar" -> testArgs.fabricLoaderJar = args[++i];
                 case "--headless" -> testArgs.headless = true;
+                case "--show-window" -> testArgs.headless = false;
                 default -> System.err.println("Unknown argument: " + args[i]);
             }
         }
@@ -357,5 +362,25 @@ public class IntegrationTestOrchestrator {
         String paperJar = "";
         String fabricLoaderJar = "";
         boolean headless = true;
+    }
+
+    private static int freeDisplayNumber() throws java.io.IOException {
+        for (int n = 99; n < 200; n++) {
+            if (!java.nio.file.Files.exists(java.nio.file.Path.of("/tmp/.X11-unix/X" + n))) {
+                return n;
+            }
+        }
+        throw new java.io.IOException("no free X display between :99 and :199");
+    }
+
+    private static void waitForDisplay(String display) throws InterruptedException, java.io.IOException {
+        java.nio.file.Path socket = java.nio.file.Path.of("/tmp/.X11-unix/X" + display.substring(1));
+        for (int i = 0; i < 100; i++) {
+            if (java.nio.file.Files.exists(socket)) {
+                return;
+            }
+            Thread.sleep(100);
+        }
+        throw new java.io.IOException("Xvfb did not open " + display + " within 10s");
     }
 }

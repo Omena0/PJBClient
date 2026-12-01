@@ -31,7 +31,14 @@ public class FabricClientManager implements AutoCloseable {
     private final File fabricLoaderJar;
     private final int serverPort;
     private final File logsDir;
+    private static volatile String virtualDisplay;
+
     private final boolean headless;
+
+    /** Set by the orchestrator to the private Xvfb display the client must render on. */
+    public static void setVirtualDisplay(String display) {
+        virtualDisplay = display;
+    }
     private Process process;
     private final StringBuilder stdoutLog = new StringBuilder();
     private final StringBuilder stderrLog = new StringBuilder();
@@ -103,9 +110,11 @@ public class FabricClientManager implements AutoCloseable {
         pb.environment().put("PJB_TEST_MODE", "1");
         pb.environment().put("PJB_SERVER_LIST_TEST", "127.0.0.1:" + serverPort);
         if (headless) {
-            String existingDisplay = System.getenv("DISPLAY");
-            pb.environment().put("DISPLAY",
-                    (existingDisplay != null && !existingDisplay.isBlank()) ? existingDisplay : ":99");
+            String display = virtualDisplay;
+            if (display == null) {
+                throw new IllegalStateException("headless client requires a virtual display; start Xvfb first");
+            }
+            pb.environment().put("DISPLAY", display);
             pb.environment().put("LIBGL_ALWAYS_SOFTWARE", "1");
         }
 
