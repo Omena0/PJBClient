@@ -21,8 +21,5 @@
     "fabric": "*",
     "minecraft": "~${minecraft_version}",
     "java": ">=21"
-  },
-  "mixins": [
-    "pjb_client.mixins.json"
-  ]
+  }
 }
