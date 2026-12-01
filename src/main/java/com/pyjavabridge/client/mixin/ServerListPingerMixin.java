@@ -59,8 +59,9 @@ public class ServerListPingerMixin {
         ServerInfoAccessor accessor = (ServerInfoAccessor) entry;
         List<String> lines = ServerListStatusRenderer.motdLines(body);
         if (!lines.isEmpty()) accessor.pjb$setLabel(Text.literal(String.join("\n", lines)));
-        Object protocol = body.get("protocol");
-        if (protocol instanceof Number number) accessor.pjb$setProtocolVersion(number.intValue());
+        // TCP protocol v2 is not the Minecraft protocol. Keep the client's
+        // real game protocol so the entry is not marked incompatible.
+        accessor.pjb$setProtocolVersion(net.minecraft.SharedConstants.getGameVersion().protocolVersion());
         accessor.pjb$setVersion(Text.literal("PJB"));
         accessor.pjb$setPing(1L);
         byte[] icon = ServerListStatusRenderer.favicon(body);
