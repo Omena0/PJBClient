@@ -56,6 +56,11 @@ public final class Stdio {
     }
 
     public String send(Map<String, Object> msg) {
+        String type = String.valueOf(msg.get("type"));
+        if ("ready".equals(type) || "error".equals(type) || "heartbeat".equals(type)) {
+            write(msg);
+            return "";
+        }
         Object id = msg.get("id");
         if (id == null) {
             id = nextId.getAndIncrement();

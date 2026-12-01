@@ -218,10 +218,19 @@ function wrapUserCode(source: string) {
         "})()";
 }
 
+let activeCompartment: any = null;
+
+export function setCompartment(compartment: any) {
+    activeCompartment = compartment;
+}
+
 function runJs(source: string) {
     try {
-        const c: any = (globalThis as any).__pjbCompartment;
-        if (!c) return;
+        const c: any = activeCompartment || (globalThis as any).__pjbCompartment;
+        if (!c) {
+            try { hostSend(JSON.stringify({ type: "error", id: nextId++, message: "sandbox compartment unavailable" })); } catch (e) {}
+            return;
+        }
         c.globalThis.pjb = pjbApi;
         (globalThis as any).pjb = pjbApi;
         (globalThis as any).console = { log: (...a: any[]) => pjbApi.log(a.join(" ")), info: (...a: any[]) => pjbApi.log(a.join(" ")), warn: (...a: any[]) => pjbApi.log(a.join(" ")), error: (...a: any[]) => pjbApi.log(a.join(" ")) };
@@ -315,6 +324,6 @@ try { (globalThis as any).storage = pjbApi.storage; } catch (e) {}
 try { (globalThis as any).logger = pjbApi.logger; } catch (e) {}
 try { (globalThis as any).menu = pjbApi.menu; } catch (e) {}
 
-(globalThis as any).__pjbBundle = { runJs, runWasm, dispatch, tick, pjb: pjbApi };
+(globalThis as any).__pjbBundle = { runJs, runWasm, dispatch, tick, setCompartment, pjb: pjbApi };
 export { runJs, runWasm, dispatch, tick };
-export default { runJs, runWasm, dispatch, tick };
+export default { runJs, runWasm, dispatch, tick, setCompartment };

@@ -17,6 +17,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 public final class SandboxHost {
     private static V8Runtime runtime;
@@ -25,17 +26,21 @@ public final class SandboxHost {
     private static V8ValueFunction tickFn;
     private static V8ValueFunction runJsFn;
     private static V8ValueFunction runWasmFn;
+    private static final ConcurrentLinkedQueue<Map<String, Object>> inbox = new ConcurrentLinkedQueue<>();
 
     public static void main(String[] args) throws Exception {
         System.setErr(System.out);
         stdio = new Stdio();
-        stdio.startReader(SandboxHost::onMessage);
 
         try {
             runtime = V8Host.getV8Instance().createV8Runtime();
             loadSES();
             setupHostBridge();
             loadWrapper();
+            // Start consuming run/event messages only after the bundle exists.
+            // SandboxProcess writes its init frame immediately after spawn;
+            // reading it earlier would drop the first run because runJsFn is null.
+            stdio.startReader(inbox::add);
             stdio.write(Map.of("type", "ready", "status", "ok"));
             mainLoop();
         } catch (Throwable t) {
@@ -48,6 +53,10 @@ public final class SandboxHost {
         while (true) {
             try {
                 Thread.sleep(10);
+                Map<String, Object> message;
+                while ((message = inbox.poll()) != null) {
+                    onMessage(message);
+                }
                 if (tickFn != null) {
                     try {
                         tickFn.call(null, Double.valueOf(System.currentTimeMillis()));
@@ -140,10 +149,14 @@ public final class SandboxHost {
                 "}, {}, {name: 'pjb-script'});" +
                 "const bundle = c.evaluate(\"(() => { " + wrapper.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\\n; return (globalThis.__pjbBundle || (typeof PJB !== 'undefined' ? PJB : globalThis.pjbBundle)); })()\");" +
                 "if (!bundle) throw new Error('bundle not found');" +
+                "if (bundle.setCompartment) bundle.setCompartment(c);" +
                 "globalThis.__pjbBundleObj = bundle;" +
                 "return bundle;" +
                 "})()";
-        try (V8ValueObject bundle = runtime.getExecutor(loader).execute()) {
+        // Keep the bundle alive for the lifetime of the sandbox host. Closing
+        // this V8ValueObject after extracting its functions deadlocks Javet.
+        V8ValueObject bundle = runtime.getExecutor(loader).execute();
+        {
             V8Value runJsVal = bundle.get("runJs");
             if (runJsVal != null) { runJsFn = (V8ValueFunction) runJsVal; runJsVal.close(); }
             V8Value runWasmVal = bundle.get("runWasm");
@@ -169,6 +182,8 @@ public final class SandboxHost {
                     String source = String.valueOf(map.get("source"));
                     if (runJsFn != null) {
                         runJsFn.call(null, source);
+                    } else {
+                        stdio.sendError("runJs unavailable: sandbox bundle did not expose runJs");
                     }
                 }
             } else if ("event".equals(type)) {
