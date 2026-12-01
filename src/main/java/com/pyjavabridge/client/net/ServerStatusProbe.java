@@ -45,9 +45,9 @@ public final class ServerStatusProbe {
                         state, now, state == ServerStatusCache.State.SUPPORTED ? positiveTtl : negativeTtl,
                         port, protocol, state == ServerStatusCache.State.INCOMPATIBLE ? "protocol-mismatch" : "");
                 ServerStatusCache.put(key, entry);
+                StatusHolder.set(key, body, decoded.requestId());
                 ClientDiagnostics.info("server-list probe " + key + " -> " + state + " protocol=" + protocol);
                 future.complete(entry);
-                StatusHolder.set(key, body, decoded.requestId());
             } catch (IOException | RuntimeException ex) {
                 ServerStatusCache.Entry entry = new ServerStatusCache.Entry(
                         ServerStatusCache.State.CLOSED, now, negativeTtl, port, -1, ex.getClass().getSimpleName());
