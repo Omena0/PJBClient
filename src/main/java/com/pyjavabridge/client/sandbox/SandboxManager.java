@@ -519,6 +519,7 @@ public class SandboxManager {
 
     private List<String> getRequired(RegisteredScriptSandbox s) {
         List<String> list = new ArrayList<>();
+        list.add("script.run");
         if (s.metadata != null && s.metadata.get("capabilities") instanceof List<?> l) {
             for (Object o : l) list.add(String.valueOf(o));
         }

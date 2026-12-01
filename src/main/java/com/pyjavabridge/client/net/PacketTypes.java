@@ -21,4 +21,7 @@ public final class PacketTypes {
     public static final int SESSION_BIND = 0x0F;
     public static final int SCRIPT_MANIFEST = 0x10;
     public static final int SCRIPT_SOURCE_REQUEST = 0x11;
+    public static final int RESOURCE_MANIFEST = 0x12;
+    public static final int RESOURCE_REQUEST = 0x13;
+    public static final int RESOURCE_DATA = 0x14;
 }

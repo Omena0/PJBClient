@@ -57,6 +57,8 @@ public class ClientPacketRouter {
             case PacketTypes.PERMISSION_REQUEST -> handlePermissionRequest(frame);
             case PacketTypes.SCRIPT_REGISTER -> handleScriptRegister(frame);
             case PacketTypes.SCRIPT_MANIFEST -> handleScriptManifest(frame);
+            case PacketTypes.RESOURCE_MANIFEST -> handleResourceManifest(frame);
+            case PacketTypes.RESOURCE_DATA -> handleResourceData(frame);
             case PacketTypes.CUSTOM_DATA -> handleCustomData(frame);
             case PacketTypes.STATUS_REQUEST -> FrameCodec.encode(PacketTypes.STATUS_RESPONSE, 0, frame.requestId(), Map.of(
                     "status", "ok", "protocol", TcpCodec.TCP_PROTOCOL_VERSION));
@@ -183,6 +185,42 @@ public class ClientPacketRouter {
         }
     }
 
+    private byte[] handleResourceManifest(FrameCodec.Frame frame) throws IOException {
+        Object value = frame.body().get("resources");
+        if (!(value instanceof List<?> resources)) return null;
+        String server = commandContext.runtime() == null ? "" : commandContext.runtime().getServerId();
+        List<String> missing = new ArrayList<>();
+        for (Object item : resources) {
+            if (!(item instanceof Map<?, ?> map)) continue;
+            String name = asString(map.get("name"));
+            String hash = asString(map.get("hash"));
+            if (name == null || name.isBlank()) continue;
+            com.pyjavabridge.client.net.ClientResourceCache.Entry cached =
+                    com.pyjavabridge.client.net.ClientResourceCache.get(server, name);
+            if (cached == null || hash == null || !hash.equals(cached.hash())) missing.add(name);
+        }
+        if (!missing.isEmpty()) {
+            Map<String, Object> request = new LinkedHashMap<>();
+            request.put("names", missing);
+            ClientNetworkBridge.sendRaw(FrameCodec.encode(PacketTypes.RESOURCE_REQUEST, 0, 0, request));
+        }
+        return null;
+    }
+
+    private byte[] handleResourceData(FrameCodec.Frame frame) {
+        String server = commandContext.runtime() == null ? "" : commandContext.runtime().getServerId();
+        String name = asString(frame.body().get("name"));
+        String data = asString(frame.body().get("data"));
+        String hash = asString(frame.body().get("hash"));
+        String contentType = asString(frame.body().get("content_type"));
+        if (name != null && data != null) {
+            com.pyjavabridge.client.net.ClientResourceCache.put(server,
+                    new com.pyjavabridge.client.net.ClientResourceCache.Entry(name, hash == null ? "" : hash,
+                            contentType == null ? "application/octet-stream" : contentType, data));
+        }
+        return null;
+    }
+
     private byte[] handleScriptManifest(FrameCodec.Frame frame) throws IOException {
         Object scriptsValue = frame.body().get("scripts");
         if (!(scriptsValue instanceof List<?> scripts)) {
@@ -257,6 +295,7 @@ public class ClientPacketRouter {
         if (sm != null) {
             SandboxManager.RegisteredScriptSandbox s = sm.create(name, source, wasmBytes, kind, autoStart, metadata);
             List<String> required = new ArrayList<>();
+            required.add("script.run");
             if (metadata != null && metadata.get("capabilities") instanceof List<?> l) {
                 for (Object o : l) if (o != null) required.add(String.valueOf(o));
             }

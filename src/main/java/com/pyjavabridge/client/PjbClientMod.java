@@ -49,6 +49,7 @@ public class PjbClientMod implements ClientModInitializer {
         com.pyjavabridge.client.net.ServerStatusCache.load();
         ClientPermissionStore.load();
         com.pyjavabridge.client.net.ClientScriptCache.load();
+        com.pyjavabridge.client.net.ClientResourceCache.load();
         COMMAND_CONTEXT = new CommandContext(RUNTIME, CAPABILITY_REGISTRY);
         SANDBOX_MANAGER = new SandboxManager(RUNTIME, CAPABILITY_REGISTRY, COMMAND_CONTEXT, PERMISSION_MANAGER);
         RUNTIME.setSandboxManager(SANDBOX_MANAGER);
@@ -157,6 +158,15 @@ public class PjbClientMod implements ClientModInitializer {
         CAPABILITY_REGISTRY.register("animate.start", capabilities.animate::start);
         CAPABILITY_REGISTRY.register("animate.stop", capabilities.animate::stop);
         CAPABILITY_REGISTRY.register("events.network.custom_recv", capabilities.events_modules.network::custom_recv);
+        CAPABILITY_REGISTRY.register("resources.fetch", (context, args) -> {
+            String name = args.get("name") == null ? "" : String.valueOf(args.get("name"));
+            String server = RUNTIME.getServerId() == null ? "" : RUNTIME.getServerId();
+            com.pyjavabridge.client.net.ClientResourceCache.Entry entry =
+                    com.pyjavabridge.client.net.ClientResourceCache.get(server, name);
+            if (entry == null) return context.fail("Resource not found: " + name, "RESOURCE_NOT_FOUND");
+            return ClientRuntime.ok(Map.of("name", entry.name(), "hash", entry.hash(),
+                    "content_type", entry.contentType(), "data", entry.dataBase64()));
+        });
         CAPABILITY_REGISTRY.register("chat.send.client", capabilities.chat::send_client);
         CAPABILITY_REGISTRY.register("chat.send", capabilities.chat::send);
         CAPABILITY_REGISTRY.register("voice.subscribe", capabilities.voice::subscribe);

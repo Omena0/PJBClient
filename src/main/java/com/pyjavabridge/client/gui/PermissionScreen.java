@@ -16,7 +16,8 @@ public final class PermissionScreen extends Screen {
     private boolean remember;
 
     public PermissionScreen(int requestId, List<String> capabilities, String reason, boolean remember) {
-        super(Text.literal("Client Mod Permissions"));
+        super(Text.literal(capabilities != null && capabilities.contains("script.run")
+                ? "Allow this server to run scripts?" : "Client Mod Permissions"));
         this.requestId = requestId;
         this.capabilities = List.copyOf(capabilities);
         this.reason = reason == null ? "" : reason;
@@ -24,8 +25,12 @@ public final class PermissionScreen extends Screen {
     }
 
     private String buildMessage() {
-        StringBuilder text = new StringBuilder("This server requests the following client permissions:");
+        boolean scripts = capabilities.contains("script.run");
+        StringBuilder text = new StringBuilder(scripts
+                ? "This server wants to run client scripts on this Minecraft client.\nScripts run in a sandbox and only receive the permissions below."
+                : "This server requests the following client permissions:");
         if (!reason.isBlank()) text.append("\n\n").append(reason);
+        text.append(scripts ? "\n\nRequested capabilities:" : "");
         for (String capability : capabilities) text.append("\n- ").append(capability);
         return text.toString();
     }
