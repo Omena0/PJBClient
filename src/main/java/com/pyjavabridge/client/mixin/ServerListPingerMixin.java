@@ -65,7 +65,6 @@ public class ServerListPingerMixin {
         accessor.pjb$setProtocolVersion(net.minecraft.SharedConstants.getGameVersion().protocolVersion());
         accessor.pjb$setVersion(Text.literal("PJB"));
         accessor.pjb$setPing(1L);
-        byte[] icon = ServerListStatusRenderer.favicon(body);
-        if (icon != null) accessor.pjb$setFavicon(icon);
+        com.pyjavabridge.client.net.ServerListBackgrounds.putIcon(entry.address, ServerListStatusRenderer.favicon(body));
     }
 }

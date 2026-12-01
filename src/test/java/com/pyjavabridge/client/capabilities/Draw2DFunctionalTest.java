@@ -83,10 +83,11 @@ class Draw2DFunctionalTest {
         CapabilityRegistry registry = new CapabilityRegistry();
         registry.register("draw.2d.line", draw_2d::line);
 
-        var denied = registry.invoke("draw.2d.line", context, Map.of(
-                "handle", "denied-line", "x", 0.0, "y", 0.0, "x2", 1.0, "y2", 1.0));
-        assertEquals("fail", denied.get("status"));
-        assertEquals("PERMISSION_DENIED", denied.get("code"));
+        var denied = org.junit.jupiter.api.Assertions.assertThrows(
+                com.pyjavabridge.client.capabilities.CapabilityPermissionException.class,
+                () -> registry.invoke("draw.2d.line", context, Map.of(
+                        "handle", "denied-line", "x", 0.0, "y", 0.0, "x2", 1.0, "y2", 1.0)));
+        assertTrue(denied.getMessage().contains("PERMISSION_DENIED"));
         assertTrue(runtime.draw2dLines().isEmpty());
     }
 

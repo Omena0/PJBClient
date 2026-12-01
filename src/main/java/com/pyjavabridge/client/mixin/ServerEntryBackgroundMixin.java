@@ -14,6 +14,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Draws a proto-v2 full-item background behind the vanilla server-list entry. */
 @Mixin(MultiplayerServerListWidget.ServerEntry.class)
 public abstract class ServerEntryBackgroundMixin {
+    private static final int ICON_SIZE = 32;
+
     @Shadow private ServerInfo server;
     @Shadow public abstract int getX();
     @Shadow public abstract int getY();
@@ -25,5 +27,12 @@ public abstract class ServerEntryBackgroundMixin {
     private void pjbDrawBackground(DrawContext context, int x, int y, Identifier textureId, CallbackInfo ci) {
         if (server == null) return;
         ServerListBackgrounds.draw(context, server.address, getX(), getY(), getWidth(), getHeight());
+    }
+
+    @Inject(method = "draw(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/util/Identifier;)V",
+            at = @At("RETURN"), require = 0)
+    private void pjbDrawIcon(DrawContext context, int x, int y, Identifier textureId, CallbackInfo ci) {
+        if (server == null) return;
+        ServerListBackgrounds.drawIcon(context, server.address, x, y, ICON_SIZE);
     }
 }

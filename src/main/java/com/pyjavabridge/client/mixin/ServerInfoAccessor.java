@@ -11,5 +11,4 @@ public interface ServerInfoAccessor {
     @Accessor("version") void pjb$setVersion(Text version);
     @Accessor("ping") void pjb$setPing(long ping);
     @Accessor("protocolVersion") void pjb$setProtocolVersion(int protocolVersion);
-    @Accessor("favicon") void pjb$setFavicon(byte[] favicon);
 }
