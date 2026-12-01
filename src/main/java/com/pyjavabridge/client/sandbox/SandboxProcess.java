@@ -1,5 +1,6 @@
 package com.pyjavabridge.client.sandbox;
 
+import com.pyjavabridge.client.ClientDiagnostics;
 import com.pyjavabridge.client.PjbClientMod;
 import com.pyjavabridge.client.runtime.ClientRuntime;
 
@@ -84,6 +85,7 @@ public class SandboxProcess {
         } catch (Exception ignored) {
         }
         process = pb.start();
+        ClientDiagnostics.info("Sandbox process started: name={} pid={} kind={}", name, process.pid(), kind);
         stdin = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
         running = true;
 
@@ -122,7 +124,7 @@ public class SandboxProcess {
             try (BufferedReader br = new BufferedReader(new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = br.readLine()) != null) {
-                    PjbClientMod.LOGGER.debug("[PJB:{}:stderr] {}", name, line);
+                    ClientDiagnostics.info("[PJB:{}:stderr] {}", name, line);
                 }
             } catch (Exception ignored) {
             }

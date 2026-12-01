@@ -1,5 +1,6 @@
 package com.pyjavabridge.client.sandbox;
 
+import com.pyjavabridge.client.ClientDiagnostics;
 import com.pyjavabridge.client.PjbClientMod;
 import com.pyjavabridge.client.capabilities.CapabilityRegistry;
 import com.pyjavabridge.client.capabilities.CommandContext;
@@ -114,12 +115,16 @@ public class SandboxManager {
     }
 
     public void destroyAll() {
+        ClientDiagnostics.info("Sandbox destroyAll: scripts={} processes={}", scripts.size(), processes.size());
         for (String k : new ArrayList<>(processes.keySet())) {
             stop(k);
         }
     }
 
     public void dispatchEvent(ClientRuntime.RegisteredScript script, String event, Map<String, Object> payload, String channel) {
+        if (DeveloperConfigEnabled()) {
+            ClientDiagnostics.info("Sandbox event: script={} event={} channel={}", script == null ? "null" : script.name(), event, channel);
+        }
         if (script == null) return;
         RegisteredScriptSandbox s = scripts.get(script.name());
         if (s == null || !s.running) return;
@@ -137,6 +142,7 @@ public class SandboxManager {
     }
 
     public void tryStartPendingScripts() {
+        ClientDiagnostics.info("Sandbox pending-script scan: registered={}", scripts.keySet());
         for (RegisteredScriptSandbox s : scripts.values()) {
             if (!s.running && !processes.containsKey(s.name)) {
                 start(s.name);
@@ -147,10 +153,12 @@ public class SandboxManager {
     private void onMessage(String name, SandboxProcess p, Map<String, Object> msg) {
         String type = String.valueOf(msg.get("type"));
         if ("ready".equals(type)) {
+            ClientDiagnostics.developer("sandbox ready: {}", name);
             saveScriptResult(name, "ok", Map.of("status", "ok"));
             return;
         }
         if ("error".equals(type)) {
+            ClientDiagnostics.developerWarn("sandbox error: {} {}", name, msg.get("message"));
             saveScriptResult(name, "error", Map.of("status", "error", "message", msg.get("message")));
             return;
         }
@@ -160,6 +168,8 @@ public class SandboxManager {
                 s.declaredCapabilities = new ArrayList<>();
                 for (Object o : list) s.declaredCapabilities.add(String.valueOf(o));
             }
+            ClientDiagnostics.developer("sandbox declares capabilities: {} {}", name,
+                    s == null ? "[]" : s.declaredCapabilities);
             p.sendResult(msg.get("id"), Map.of("ok", true));
             tryStartPendingScripts();
             return;
@@ -188,13 +198,19 @@ public class SandboxManager {
         String op = String.valueOf(msg.get("op"));
         Object argsObj = msg.get("args");
         Map<String, Object> args = argsObj instanceof Map ? (Map<String, Object>) argsObj : new LinkedHashMap<>();
+        ClientDiagnostics.info("Sandbox call: script={} op={} args={}", name, op, args);
         try {
             Object res = invokeOp(name, op, args);
+            ClientDiagnostics.info("Sandbox call ok: script={} op={} result={}", name, op, res);
             p.sendResult(id, Map.of("ok", true, "value", res));
         } catch (Exception e) {
-            PjbClientMod.LOGGER.error("Sandbox call failed {} {}", op, e.toString());
+            ClientDiagnostics.developerWarn("Sandbox call failed: script={} op={} error={}", name, op, e.toString());
             p.sendResult(id, Map.of("ok", false, "code", "CALL_FAILED", "message", e.getMessage()));
         }
+    }
+
+    private static boolean DeveloperConfigEnabled() {
+        return com.pyjavabridge.client.DeveloperConfig.isDeveloperMode();
     }
 
     private Object invokeOp(String name, String op, Map<String, Object> args) {

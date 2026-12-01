@@ -45,6 +45,7 @@ public class PjbClientMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         LOGGER.info("PyJavaBridge Client Mod initializing (JS/WASM sandbox)");
+        DeveloperConfig.load();
         COMMAND_CONTEXT = new CommandContext(RUNTIME, CAPABILITY_REGISTRY);
         SANDBOX_MANAGER = new SandboxManager(RUNTIME, CAPABILITY_REGISTRY, COMMAND_CONTEXT, PERMISSION_MANAGER);
         RUNTIME.setSandboxManager(SANDBOX_MANAGER);

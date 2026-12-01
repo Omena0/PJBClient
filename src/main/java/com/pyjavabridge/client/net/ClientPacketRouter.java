@@ -1,6 +1,8 @@
 package com.pyjavabridge.client.net;
 
 import capabilities.events_modules.network;
+import com.pyjavabridge.client.ClientDiagnostics;
+import com.pyjavabridge.client.DeveloperConfig;
 import com.pyjavabridge.client.PjbClientMod;
 import com.pyjavabridge.client.runtime.ClientRuntime;
 import com.pyjavabridge.client.capabilities.CapabilityRegistry;
@@ -46,6 +48,9 @@ public class ClientPacketRouter {
 
     public byte[] route(byte[] frameBytes) throws IOException {
         FrameCodec.Frame frame = FrameCodec.decode(frameBytes);
+        ClientDiagnostics.info("PJB frame: type=0x{} req={} flags={} bodyKeys={}",
+                Integer.toHexString(frame.packetType()), frame.requestId(), frame.flags(),
+                frame.body() == null ? "[]" : frame.body().keySet());
 
         return switch (frame.packetType()) {
             case PacketTypes.COMMAND_REQUEST -> handleCommand(frame);
@@ -56,11 +61,14 @@ public class ClientPacketRouter {
                     "status", "ok",
                     "protocol", FrameCodec.PROTOCOL_VERSION
             ));
-            default -> FrameCodec.encode(PacketTypes.ERROR, 0, frame.requestId(), Map.of(
-                    "status", "fail",
-                    "code", "UNKNOWN_PACKET",
-                    "message", "Unsupported packet type"
-            ));
+            default -> {
+                ClientDiagnostics.developerWarn("Unknown client_mod packet type 0x{}", Integer.toHexString(frame.packetType()));
+                yield FrameCodec.encode(PacketTypes.ERROR, 0, frame.requestId(), Map.of(
+                        "status", "fail",
+                        "code", "UNKNOWN_PACKET",
+                        "message", "Unsupported packet type"
+                ));
+            }
         };
     }
 
@@ -68,8 +76,21 @@ public class ClientPacketRouter {
         String capability = asString(frame.body().get("capability"));
         Map<String, Object> args = coerceMap(frame.body().get("args"));
 
+        if (capability == null || capability.isBlank()) {
+            ClientDiagnostics.developerWarn("Rejected capability request with blank capability (req={})", frame.requestId());
+            Map<String, Object> invalid = commandContext.fail("Missing capability", "CAPABILITY_REQUIRED");
+            return FrameCodec.encode(PacketTypes.COMMAND_RESPONSE, 0, frame.requestId(), invalid);
+        }
         commandContext.setGrantedCapabilities(new java.util.ArrayList<>(permissions.snapshot()));
+        ClientDiagnostics.info("PJB capability request: {} args={} req={}", capability, args, frame.requestId());
         Map<String, Object> response = capabilityRegistry.invoke(capability, commandContext, args);
+        Object status = response == null ? null : response.get("status");
+        if ("ok".equals(status)) {
+            ClientDiagnostics.developer("capability ok: {}", capability);
+        } else {
+            ClientDiagnostics.developerWarn("capability failed: {} code={} response={}", capability,
+                    response == null ? "null" : response.get("code"), response);
+        }
         return FrameCodec.encode(PacketTypes.COMMAND_RESPONSE, 0, frame.requestId(), response);
     }
 
@@ -85,6 +106,7 @@ public class ClientPacketRouter {
         }
 
         String reason = frame.body().getOrDefault("reason", "") == null ? "" : String.valueOf(frame.body().getOrDefault("reason", ""));
+        ClientDiagnostics.developer("permission request: {} reason={}", String.join(", ", requested), reason);
         boolean rememberDefault = boolValue(frame.body().get("remember_prompt"), false);
 
         // Grant permissions and start any pending sandbox scripts
@@ -201,6 +223,8 @@ public class ClientPacketRouter {
     }
 
     private byte[] handleScriptRegister(FrameCodec.Frame frame) throws IOException {
+        ClientDiagnostics.developer("script register: name={} auto_start={} metadata={}",
+                frame.body().get("name"), frame.body().get("auto_start"), frame.body().get("metadata"));
         String name = asString(frame.body().get("name"));
         String source = asString(frame.body().get("source"));
         boolean autoStart = boolValue(frame.body().get("auto_start"), true);
@@ -291,6 +315,8 @@ public class ClientPacketRouter {
         }
 
         commandContext.setGrantedCapabilities(new java.util.ArrayList<>(permissions.snapshot()));
+        ClientDiagnostics.developer("custom data: channel={} request_key={} bytes={}",
+                body.get("channel"), body.get("request_key"), body.size());
         network.acceptIncomingData(commandContext.runtime(), body);
         try {
             com.pyjavabridge.client.runtime.ClientRuntime runtime = commandContext.runtime();

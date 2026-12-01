@@ -1,5 +1,6 @@
 package com.pyjavabridge.client.capabilities;
 
+import com.pyjavabridge.client.ClientDiagnostics;
 import com.pyjavabridge.client.PjbClientMod;
 import com.pyjavabridge.client.runtime.ClientRuntime;
 import java.util.LinkedHashMap;
@@ -18,12 +19,18 @@ public class CapabilityRegistry {
 
     public Map<String, Object> invoke(String capability, CommandContext context, Map<String, Object> rawArgs) {
         PjbClientMod.LOGGER.info("Capability invoke: {} args={}", capability, rawArgs == null ? "{}" : rawArgs);
+        if (capability == null || capability.isBlank()) {
+            ClientDiagnostics.developerWarn("Rejected blank capability name");
+            return context.fail("Missing capability", "CAPABILITY_REQUIRED");
+        }
         CapabilityMethod method = methods.get(capability);
         if (method == null) {
+            ClientDiagnostics.developerWarn("Unknown capability: {} (known={})", capability, methods.keySet());
             return context.fail("Unknown capability: " + capability, "CAPABILITY_NOT_FOUND");
         }
 
         if (!context.hasCapability(capability)) {
+            ClientDiagnostics.developerWarn("Permission denied for capability: {} granted={}", capability, context.grantedCapabilities());
             return context.fail("Missing permission for capability: " + capability, "PERMISSION_DENIED");
         }
 

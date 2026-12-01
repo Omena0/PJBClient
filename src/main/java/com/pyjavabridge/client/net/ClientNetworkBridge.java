@@ -1,5 +1,6 @@
 package com.pyjavabridge.client.net;
 
+import com.pyjavabridge.client.ClientDiagnostics;
 import com.pyjavabridge.client.PjbClientMod;
 import com.pyjavabridge.client.runtime.ClientRuntime;
 
@@ -71,6 +72,7 @@ public class ClientNetworkBridge {
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             connected = true;
+            ClientDiagnostics.developer("client connected; sending HELLO_ACK");
             // Send the HELLO_ACK immediately, before any reflection-based
             // server-address derivation, so the server always learns about
             // this client promptly. The address-derived server id (best
@@ -144,6 +146,7 @@ public class ClientNetworkBridge {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             // mark disconnected early so tick/send loops stop
             connected = false;
+            ClientDiagnostics.developer("client disconnected; resetting client mod state");
             serverContacted = false;
             lastHelloMs = 0L;
 
