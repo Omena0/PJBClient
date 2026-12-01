@@ -115,6 +115,9 @@ function makeApi() {
     for (const key of Object.getOwnPropertyNames(clientPlayerProxy)) {
         Object.defineProperty(pjb.client, key, Object.getOwnPropertyDescriptor(clientPlayerProxy, key)!);
     }
+    pjb.client.send = pjb.chat.send;
+    pjb.client.sendClient = pjb.chat.sendClient;
+    pjb.client.command = pjb.command;
     function makePlayer() { return makePlayerProxy(); }
     function makePlayerProxy() {
         const p: any = {};
