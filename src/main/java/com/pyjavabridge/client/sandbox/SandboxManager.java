@@ -46,6 +46,7 @@ public class SandboxManager {
         public Map<String, Object> metadata = new LinkedHashMap<>();
         public boolean autoStart;
         public volatile boolean running;
+        public boolean waitingNotified;
         public List<String> declaredCapabilities = new ArrayList<>();
         public Map<String, Object> storage = new LinkedHashMap<>();
         public SandboxProcess process;
@@ -70,10 +71,16 @@ public class SandboxManager {
         if (processes.containsKey(name)) return;
         List<String> required = getRequired(s);
         if (!required.isEmpty()) {
+            List<String> missing = new ArrayList<>();
             for (String c : required) {
-                if (!permissionManager.has(c)) {
-                    return;
+                if (!permissionManager.has(c)) missing.add(c);
+            }
+            if (!missing.isEmpty()) {
+                if (!s.waitingNotified) {
+                    s.waitingNotified = true;
+                    ClientDiagnostics.scriptWarn("Script '%s' is waiting for permissions: %s", name, missing);
                 }
+                return;
             }
         }
         try {
@@ -87,9 +94,12 @@ public class SandboxManager {
             processes.put(name, p);
             s.process = p;
             s.running = true;
+            s.waitingNotified = false;
             p.start();
+            ClientDiagnostics.scriptInfo("Script '%s' started (%s).", name, s.kind);
         } catch (Exception e) {
             PjbClientMod.LOGGER.error("Failed to start sandbox " + name, e);
+            ClientDiagnostics.scriptError("Script '%s' failed to start: %s", name, e.getMessage());
         }
     }
 
@@ -106,6 +116,7 @@ public class SandboxManager {
             } catch (Exception ignored) {
             }
             p.destroy();
+            ClientDiagnostics.scriptInfo("Script '%s' stopped.", name);
         }
     }
 
@@ -122,9 +133,7 @@ public class SandboxManager {
     }
 
     public void dispatchEvent(ClientRuntime.RegisteredScript script, String event, Map<String, Object> payload, String channel) {
-        if (DeveloperConfigEnabled()) {
-            ClientDiagnostics.info("Sandbox event: script={} event={} channel={}", script == null ? "null" : script.name(), event, channel);
-        }
+        ClientDiagnostics.debug("event script={} event={} channel={} payload={}", script == null ? "null" : script.name(), event, channel, payload);
         if (script == null) return;
         RegisteredScriptSandbox s = scripts.get(script.name());
         if (s == null || !s.running) return;
@@ -142,7 +151,7 @@ public class SandboxManager {
     }
 
     public void tryStartPendingScripts() {
-        ClientDiagnostics.info("Sandbox pending-script scan: registered={}", scripts.keySet());
+        ClientDiagnostics.debug("pending-script scan registered={}", scripts.keySet());
         for (RegisteredScriptSandbox s : scripts.values()) {
             if (!s.running && !processes.containsKey(s.name)) {
                 start(s.name);
@@ -153,12 +162,14 @@ public class SandboxManager {
     private void onMessage(String name, SandboxProcess p, Map<String, Object> msg) {
         String type = String.valueOf(msg.get("type"));
         if ("ready".equals(type)) {
-            ClientDiagnostics.developer("sandbox ready: {}", name);
+            ClientDiagnostics.info("sandbox ready: {}", name);
+            ClientDiagnostics.scriptInfo("Script '%s' loaded.", name);
             saveScriptResult(name, "ok", Map.of("status", "ok"));
             return;
         }
         if ("error".equals(type)) {
-            ClientDiagnostics.developerWarn("sandbox error: {} {}", name, msg.get("message"));
+            ClientDiagnostics.error("sandbox error: {} {}", name, msg.get("message"));
+            ClientDiagnostics.scriptError("Script '%s' failed: %s", name, msg.get("message"));
             saveScriptResult(name, "error", Map.of("status", "error", "message", msg.get("message")));
             return;
         }
@@ -168,7 +179,9 @@ public class SandboxManager {
                 s.declaredCapabilities = new ArrayList<>();
                 for (Object o : list) s.declaredCapabilities.add(String.valueOf(o));
             }
-            ClientDiagnostics.developer("sandbox declares capabilities: {} {}", name,
+            ClientDiagnostics.info("sandbox declares capabilities: {} {}", name,
+                    s == null ? "[]" : s.declaredCapabilities);
+            ClientDiagnostics.scriptInfo("Script '%s' declared capabilities: %s", name,
                     s == null ? "[]" : s.declaredCapabilities);
             p.sendResult(msg.get("id"), Map.of("ok", true));
             tryStartPendingScripts();
@@ -198,20 +211,18 @@ public class SandboxManager {
         String op = String.valueOf(msg.get("op"));
         Object argsObj = msg.get("args");
         Map<String, Object> args = argsObj instanceof Map ? (Map<String, Object>) argsObj : new LinkedHashMap<>();
-        ClientDiagnostics.info("Sandbox call: script={} op={} args={}", name, op, args);
+        ClientDiagnostics.debug("call script={} op={} args={}", name, op, args);
         try {
             Object res = invokeOp(name, op, args);
-            ClientDiagnostics.info("Sandbox call ok: script={} op={} result={}", name, op, res);
+            ClientDiagnostics.debug("call ok script={} op={} result={}", name, op, res);
             p.sendResult(id, Map.of("ok", true, "value", res));
         } catch (Exception e) {
-            ClientDiagnostics.developerWarn("Sandbox call failed: script={} op={} error={}", name, op, e.toString());
+            ClientDiagnostics.error("call failed script=" + name + " op=" + op, e);
+            ClientDiagnostics.capabilityFailure(op, Map.of("code", "CALL_FAILED", "message", String.valueOf(e.getMessage())));
             p.sendResult(id, Map.of("ok", false, "code", "CALL_FAILED", "message", e.getMessage()));
         }
     }
 
-    private static boolean DeveloperConfigEnabled() {
-        return com.pyjavabridge.client.DeveloperConfig.isDeveloperMode();
-    }
 
     private Object invokeOp(String name, String op, Map<String, Object> args) {
         if (op == null) throw new RuntimeException("null op");

@@ -72,7 +72,8 @@ public class ClientNetworkBridge {
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             connected = true;
-            ClientDiagnostics.developer("client connected; sending HELLO_ACK");
+            ClientDiagnostics.info("client connected; sending HELLO_ACK");
+            ClientDiagnostics.scriptInfo("Connected; client mod session starting.");
             // Send the HELLO_ACK immediately, before any reflection-based
             // server-address derivation, so the server always learns about
             // this client promptly. The address-derived server id (best
@@ -146,7 +147,8 @@ public class ClientNetworkBridge {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             // mark disconnected early so tick/send loops stop
             connected = false;
-            ClientDiagnostics.developer("client disconnected; resetting client mod state");
+            ClientDiagnostics.info("client disconnected; resetting client mod state");
+            ClientDiagnostics.scriptWarn("Disconnected; client scripts and UI were cleared.");
             serverContacted = false;
             lastHelloMs = 0L;
 
