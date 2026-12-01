@@ -815,8 +815,14 @@ public class ClientRuntime {
         // Always register a lightweight, non-modal permission prompt entry.
         // Full-screen GUI prompts were deliberately removed in favor of
         // chat-based packet-driven negotiation.
-        PermissionPrompt prompt = new PermissionPrompt(requestId, List.copyOf(capabilities), reason == null ? "" : reason, rememberDefault, callback);
+        PermissionPrompt previous = permissionPrompts.get(requestId);
+        PermissionPrompt prompt = new PermissionPrompt(requestId, List.copyOf(capabilities), reason == null ? "" : reason, rememberDefault,
+                previous == null ? callback : previous.callback);
         permissionPrompts.put(requestId, prompt);
+        if (previous != null && activePermissionPrompt != null && activePermissionPrompt == requestId) {
+            showPermissionPromptScreen(requestId);
+            return;
+        }
         if (activePermissionPrompt == null) {
             showPermissionPromptScreen(requestId);
         } else {
@@ -1255,7 +1261,7 @@ public class ClientRuntime {
         // Log when text2d component count changes (instrumentation for testing)
         int _text2d_count = text2dComponents.size();
         if (_text2d_count != lastText2dCount) {
-            PjbClientMod.LOGGER.info("ClientRuntime: text2dComponents size={}", _text2d_count);
+            PjbClientMod.LOGGER.debug("ClientRuntime: text2dComponents size={}", _text2d_count);
             lastText2dCount = _text2d_count;
         }
 

@@ -18,7 +18,7 @@ public class CapabilityRegistry {
     // Capabilities should be registered explicitly via `register(...)`.
 
     public Map<String, Object> invoke(String capability, CommandContext context, Map<String, Object> rawArgs) {
-        PjbClientMod.LOGGER.info("Capability invoke: {} args={}", capability, rawArgs == null ? "{}" : rawArgs);
+        PjbClientMod.LOGGER.debug("Capability invoke: {} args={}", capability, rawArgs == null ? "{}" : rawArgs);
         if (capability == null || capability.isBlank()) {
             ClientDiagnostics.warn("Rejected blank capability name");
             return context.fail("Missing capability", "CAPABILITY_REQUIRED");
@@ -54,7 +54,7 @@ public class CapabilityRegistry {
                 }
             }
 
-            PjbClientMod.LOGGER.info("Capability invoke normalized: {} args={}", capability, args == null ? "{}" : args);
+            PjbClientMod.LOGGER.debug("Capability invoke normalized: {} args={}", capability, args == null ? "{}" : args);
 
             // Special-case handler for draw.2d.update so updates merge with
             // existing component state instead of unintentionally resetting

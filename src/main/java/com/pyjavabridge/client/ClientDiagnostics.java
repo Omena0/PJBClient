@@ -11,7 +11,7 @@ public final class ClientDiagnostics {
     }
 
     public static void info(String message, Object... args) {
-        PjbClientMod.LOGGER.info(message, args);
+        PjbClientMod.LOGGER.debug(message, args);
     }
 
     public static void warn(String message, Object... args) {
@@ -28,13 +28,13 @@ public final class ClientDiagnostics {
 
     /** Console-only detail for client maintainers. */
     public static void debug(String message, Object... args) {
-        PjbClientMod.LOGGER.info("[debug] " + render(message, args));
+        PjbClientMod.LOGGER.debug("[debug] " + render(message, args));
     }
 
     /** Script lifecycle/status: console always, chat when developer mode is on. */
     public static void scriptInfo(String message, Object... args) {
         String rendered = render(message, args);
-        PjbClientMod.LOGGER.info("[script] " + rendered);
+        PjbClientMod.LOGGER.debug("[script] " + rendered);
         chat(rendered);
     }
 
@@ -66,7 +66,7 @@ public final class ClientDiagnostics {
     }
 
     public static void capabilitySuccess(String capability, Object result) {
-        PjbClientMod.LOGGER.info("[capability] {} ok result={}", capability, result);
+        PjbClientMod.LOGGER.debug("[capability] {} ok result={}", capability, result);
     }
 
     private static String hintFor(String code, String capability, String message) {

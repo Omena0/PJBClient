@@ -52,17 +52,17 @@ public class ClientNetworkBridge {
                     byte[] in = payload.data();
                     serverContacted = true;
                     try {
-                        PjbClientMod.LOGGER.info("Received client_mod packet S2C len={} payload_hex={}", in.length, hexPreview(in, 32));
+                        PjbClientMod.LOGGER.debug("Received client_mod packet S2C len={} payload_hex={}", in.length, hexPreview(in, 32));
                     } catch (Exception t) {
-                        PjbClientMod.LOGGER.info("Received client_mod packet S2C len=" + in.length);
+                        PjbClientMod.LOGGER.debug("Received client_mod packet S2C len=" + in.length);
                     }
 
                     byte[] out = router.route(in);
                     if (out != null && out.length > 0) {
                         try {
-                            PjbClientMod.LOGGER.info("Routing produced response len={} payload_hex={}", out.length, hexPreview(out, 32));
+                            PjbClientMod.LOGGER.debug("Routing produced response len={} payload_hex={}", out.length, hexPreview(out, 32));
                         } catch (Exception t) {
-                            PjbClientMod.LOGGER.info("Routing produced response len=" + out.length);
+                            PjbClientMod.LOGGER.debug("Routing produced response len=" + out.length);
                         }
 
                         sendRaw(out);
@@ -292,9 +292,9 @@ public class ClientNetworkBridge {
             }
         }
         try {
-            PjbClientMod.LOGGER.info("Sending client_mod C2S len={} payload_hex={}", payload.length, hexPreview(payload, 32));
+            PjbClientMod.LOGGER.debug("Sending client_mod C2S len={} payload_hex={}", payload.length, hexPreview(payload, 32));
         } catch (Exception t) {
-            PjbClientMod.LOGGER.info("Sending client_mod C2S len=" + payload.length);
+            PjbClientMod.LOGGER.debug("Sending client_mod C2S len=" + payload.length);
         }
         ClientPlayNetworking.send(new BridgePayload(payload));
     }

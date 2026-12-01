@@ -188,7 +188,7 @@ public class SandboxManager {
             return;
         }
         if ("log".equals(type)) {
-            PjbClientMod.LOGGER.info("[PJB:{}] {}", name, msg.get("message"));
+            PjbClientMod.LOGGER.debug("[PJB:{}] {}", name, msg.get("message"));
             p.sendResult(msg.get("id"), Map.of("ok", true));
             return;
         }
@@ -231,7 +231,7 @@ public class SandboxManager {
             String level = op.substring(8);
             if (!permissionManager.has("logger." + level)) throw new RuntimeException("PERMISSION_DENIED");
             String message = String.valueOf(args.get("message"));
-            PjbClientMod.LOGGER.info("[PJB:{}] [{}] {}", name, level, message);
+            PjbClientMod.LOGGER.debug("[PJB:{}] [{}] {}", name, level, message);
             return Map.of("status", "ok");
         }
         if (op.startsWith("player.")) {

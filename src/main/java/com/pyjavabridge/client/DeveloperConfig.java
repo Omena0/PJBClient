@@ -41,7 +41,7 @@ public final class DeveloperConfig {
         } catch (IOException ex) {
             PjbClientMod.LOGGER.warn("Could not load {}; developer mode disabled", FILE_NAME, ex);
         }
-        PjbClientMod.LOGGER.info("PJB client config: {} (developer_mode={}, probe_timeout_ms={}, cache_ttl={}s, negative_ttl={}s)",
+        PjbClientMod.LOGGER.debug("PJB client config: {} (developer_mode={}, probe_timeout_ms={}, cache_ttl={}s, negative_ttl={}s)",
                 path, developerMode, statusProbeTimeoutMs, statusPositiveTtlSeconds, statusNegativeTtlSeconds);
     }
 
