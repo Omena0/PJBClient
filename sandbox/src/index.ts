@@ -56,19 +56,19 @@ function makeApi() {
     pjb.chat = { send: (msg: string) => call("chat.send", { message: msg }), sendClient: (msg: string) => call("chat.send.client", { message: msg }) };
     pjb.command = (cmd: string) => call("chat.send.client", { message: typeof cmd === "string" ? cmd : (cmd && cmd.message) ? cmd.message : "" });
     pjb.send = pjb.chat.send;
-    pjb.commands = { register: (name: string, fn: any) => { pjb.on("command", (payload: any) => { if (payload && (payload.command === name || payload.channel === name)) { try { fn(payload); } catch(e) { try { pjb.log(e); } catch(e2){} } } }); call("event.subscriptions.on", { event: "command" }); }, unregister: () => {} };
+    pjb.commands = { register: (name: string, fn: any) => { pjb.on("command", (payload: any) => { if (payload && (payload.command === name || payload.channel === name)) { try { fn(payload); } catch(e) { try { pjb.log(e); } catch(e2){} } } }); }, unregister: () => {} };
     pjb.register_command = pjb.commands.register;
     pjb.unregister_command = pjb.commands.unregister;
 
     // Keybinds
-    pjb.keybinds = { register: (bind: string, key: string, fn: any) => { pjb.on("keybind", (payload: any) => { if (payload && (payload.bind === bind || payload.channel === bind)) { try { fn(payload); } catch(e){} } }); call("keybinds.register", { bind, key }); }, unregister: (bind: string) => call("keybinds.unregister", { bind }) };
+    pjb.keybinds = { register: (bind: string, key: string, fn: any) => { pjb.on("keybind", (payload: any) => { if (payload && (payload.bind === bind || payload.channel === bind)) { try { fn(payload); } catch(e){} } }); call("keybinds.register", { bind, key }); call("events.keybind", { bind }); }, unregister: (bind: string) => call("keybinds.unregister", { bind }) };
     pjb.keybind_register = (bind: string, key: string, fn: any) => pjb.keybinds.register(bind, key, fn);
     pjb.keybind_unregister = pjb.keybinds.unregister;
 
     // Audio
     pjb.audio = { play: (opts: any) => call("audio.play", opts), stop: (id: any) => call("audio.stop", { id }) };
-    pjb.microphone = { start: (opts: any) => call("microphone.start", opts), stop: (id: any) => call("microphone.stop", { id }), setMute: (v: any) => call("microphone.set_mute", { muted: v }), getState: () => call("microphone.get_state", {}), level: { subscribe: (h: any) => { pjb.on("microphone.level", h); call("microphone.level.subscribe", {}); }, unsubscribe: (h: any) => { pjb.off("microphone.level", h); call("microphone.level.unsubscribe", {}); } }, vad: { set: (opts: any) => call("microphone.vad.set", opts) } };
-    pjb.audioStream = { start: (opts: any) => call("audio.stream.start", opts), stop: (id: any) => call("audio.stream.stop", { id }), setVolume: (id: any, v: any) => call("audio.stream.set_volume", { id, volume: v }), pause: (id: any) => call("audio.stream.pause", { id }), resume: (id: any) => call("audio.stream.resume", { id }) };
+    pjb.microphone = { start: (opts: any) => call("microphone.start", opts), stop: (id: any) => call("microphone.stop", { stream_id: id }), setMute: (v: any) => call("microphone.set_mute", { muted: v }), getState: () => call("microphone.get_state", {}), level: { subscribe: (h: any) => { pjb.on("microphone.level", h); call("microphone.level.subscribe", {}); }, unsubscribe: (h: any) => { pjb.off("microphone.level", h); call("microphone.level.unsubscribe", {}); } }, vad: { set: (opts: any) => call("microphone.vad.set", opts) } };
+    pjb.audioStream = { start: (opts: any) => call("audio.stream.start", opts), stop: (id: any) => call("audio.stream.stop", { stream_id: id }), setVolume: (id: any, v: any) => call("audio.stream.set_volume", { stream_id: id, volume: v }), pause: (id: any) => call("audio.stream.pause", { stream_id: id }), resume: (id: any) => call("audio.stream.resume", { stream_id: id }) };
 
     // Draw 2D
     pjb.draw_2d = pjb.draw2d = {
@@ -164,7 +164,7 @@ function makeApi() {
         m.add_tooltip = (comp: any, text: string) => call("menu.addTooltip", { menu: m.handle, component: comp, text });
         m.open = () => call("menu.open", { handle: m.handle });
         m.close = () => call("menu.close", { handle: m.handle });
-        m.destroy = () => call("menu.close", { handle: m.handle });
+        m.destroy = () => call("ui.destroy", { handle: m.handle });
         return m;
     };
 
