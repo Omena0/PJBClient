@@ -15,4 +15,8 @@ public final class PacketTypes {
     public static final int CUSTOM_DATA = 0x09;
     public static final int ERROR = 0x0A;
     public static final int HEARTBEAT = 0x0B;
+    public static final int STATUS_REQUEST = 0x0C;
+    public static final int STATUS_RESPONSE = 0x0D;
+    public static final int SESSION_HELLO = 0x0E;
+    public static final int SESSION_BIND = 0x0F;
 }

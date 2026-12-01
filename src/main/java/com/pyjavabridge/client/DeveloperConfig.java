@@ -12,6 +12,9 @@ public final class DeveloperConfig {
     private static final String FILE_NAME = "pjb_client.json";
     private static volatile boolean developerMode = false;
     private static volatile Path path;
+    private static volatile int statusProbeTimeoutMs = 500;
+    private static volatile long statusPositiveTtlSeconds = 300;
+    private static volatile long statusNegativeTtlSeconds = 300;
 
     private DeveloperConfig() {
     }
@@ -32,10 +35,14 @@ public final class DeveloperConfig {
             if (compact.contains("\"developer_mode\":true") || compact.contains("\"developerMode\":true")) {
                 developerMode = true;
             }
+            statusProbeTimeoutMs = readInt(compact, "probe_timeout_ms", statusProbeTimeoutMs);
+            statusPositiveTtlSeconds = readInt(compact, "cache_ttl_seconds", (int) statusPositiveTtlSeconds);
+            statusNegativeTtlSeconds = readInt(compact, "negative_cache_ttl_seconds", (int) statusNegativeTtlSeconds);
         } catch (IOException ex) {
             PjbClientMod.LOGGER.warn("Could not load {}; developer mode disabled", FILE_NAME, ex);
         }
-        PjbClientMod.LOGGER.info("PJB client config: {} (developer_mode={})", path, developerMode);
+        PjbClientMod.LOGGER.info("PJB client config: {} (developer_mode={}, probe_timeout_ms={}, cache_ttl={}s, negative_ttl={}s)",
+                path, developerMode, statusProbeTimeoutMs, statusPositiveTtlSeconds, statusNegativeTtlSeconds);
     }
 
     public static boolean isDeveloperMode() {
@@ -44,5 +51,23 @@ public final class DeveloperConfig {
 
     public static Path path() {
         return path;
+    }
+
+    public static int statusProbeTimeoutMs() {
+        return statusProbeTimeoutMs;
+    }
+
+    public static long statusPositiveTtlSeconds() {
+        return statusPositiveTtlSeconds;
+    }
+
+    public static long statusNegativeTtlSeconds() {
+        return statusNegativeTtlSeconds;
+    }
+
+    private static int readInt(String compact, String key, int fallback) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("\"" + key + "\"\\s*:\\s*(\\d+)").matcher(compact);
+        return matcher.find() ? Math.max(1, Integer.parseInt(matcher.group(1))) : fallback;
     }
 }

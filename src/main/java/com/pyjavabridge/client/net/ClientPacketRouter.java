@@ -57,6 +57,8 @@ public class ClientPacketRouter {
             case PacketTypes.PERMISSION_REQUEST -> handlePermissionRequest(frame);
             case PacketTypes.SCRIPT_REGISTER -> handleScriptRegister(frame);
             case PacketTypes.CUSTOM_DATA -> handleCustomData(frame);
+            case PacketTypes.STATUS_REQUEST -> FrameCodec.encode(PacketTypes.STATUS_RESPONSE, 0, frame.requestId(), Map.of(
+                    "status", "ok", "protocol", TcpCodec.TCP_PROTOCOL_VERSION));
             case PacketTypes.HELLO -> FrameCodec.encode(PacketTypes.HELLO_ACK, 0, frame.requestId(), Map.of(
                     "status", "ok",
                     "protocol", FrameCodec.PROTOCOL_VERSION

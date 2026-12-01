@@ -46,6 +46,7 @@ public class PjbClientMod implements ClientModInitializer {
     public void onInitializeClient() {
         LOGGER.info("PyJavaBridge Client Mod initializing (JS/WASM sandbox)");
         DeveloperConfig.load();
+        com.pyjavabridge.client.net.ServerStatusCache.load();
         COMMAND_CONTEXT = new CommandContext(RUNTIME, CAPABILITY_REGISTRY);
         SANDBOX_MANAGER = new SandboxManager(RUNTIME, CAPABILITY_REGISTRY, COMMAND_CONTEXT, PERMISSION_MANAGER);
         RUNTIME.setSandboxManager(SANDBOX_MANAGER);
@@ -164,6 +165,7 @@ public class PjbClientMod implements ClientModInitializer {
     }
 
     public static ClientPacketRouter packetRouter() { return packetRouter; }
+    public static ClientNetworkBridge networkBridge() { return networkBridge; }
     public static ClientRuntime runtime() { return RUNTIME; }
     public static SandboxManager sandboxManager() { return SANDBOX_MANAGER; }
     public static PermissionManager permissionManager() { return PERMISSION_MANAGER; }

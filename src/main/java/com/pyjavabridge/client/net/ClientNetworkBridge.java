@@ -1,6 +1,7 @@
 package com.pyjavabridge.client.net;
 
 import com.pyjavabridge.client.ClientDiagnostics;
+import com.pyjavabridge.client.DeveloperConfig;
 import com.pyjavabridge.client.PjbClientMod;
 import com.pyjavabridge.client.runtime.ClientRuntime;
 
@@ -28,10 +29,12 @@ public class ClientNetworkBridge {
     private volatile boolean connected;
     private volatile boolean serverContacted;
     private volatile long lastHelloMs;
+    private ClientTcpTransport tcp;
 
     public ClientNetworkBridge(ClientPacketRouter router, ClientRuntime runtime) {
         this.router = router;
         this.runtime = runtime;
+        this.tcp = new ClientTcpTransport(router, runtime);
         if (runtime != null) runtime.setClientNetworkBridge(this);
     }
 
@@ -72,6 +75,27 @@ public class ClientNetworkBridge {
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             connected = true;
+            ClientDiagnostics.info("client connected");
+            if (client.getCurrentServerEntry() != null) {
+                String address = client.getCurrentServerEntry().address;
+                String key = ServerStatusCache.key(ClientTcpTransport.hostOf(address), ClientTcpTransport.portOf(address));
+                ServerStatusCache.Entry cached = ServerStatusCache.get(key);
+                if (cached == null) {
+                    ServerStatusProbe.probe(ClientTcpTransport.hostOf(address), ClientTcpTransport.portOf(address),
+                                    DeveloperConfig.statusProbeTimeoutMs(), DeveloperConfig.statusPositiveTtlSeconds(),
+                                    DeveloperConfig.statusNegativeTtlSeconds())
+                            .thenAccept(entry -> {
+                                if (entry.state() == ServerStatusCache.State.SUPPORTED) tcp.connect(client);
+                                else ClientDiagnostics.info("proto-v2 unavailable for " + key + ": " + entry.state()
+                                        + "; using plugin messages");
+                            });
+                } else if (cached.state() == ServerStatusCache.State.SUPPORTED) {
+                    tcp.connect(client);
+                    return;
+                } else {
+                    ClientDiagnostics.info("proto-v2 unavailable for " + key + ": " + cached.state() + "; using plugin messages");
+                }
+            }
             ClientDiagnostics.info("client connected; sending HELLO_ACK");
             ClientDiagnostics.scriptInfo("Connected; client mod session starting.");
             // Send the HELLO_ACK immediately, before any reflection-based
@@ -147,6 +171,7 @@ public class ClientNetworkBridge {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             // mark disconnected early so tick/send loops stop
             connected = false;
+            tcp.disconnect();
             ClientDiagnostics.info("client disconnected; resetting client mod state");
             ClientDiagnostics.scriptWarn("Disconnected; client scripts and UI were cleared.");
             serverContacted = false;
@@ -255,12 +280,31 @@ public class ClientNetworkBridge {
         if (payload == null) {
             payload = new byte[0];
         }
+        ClientNetworkBridge bridge = PjbClientMod.networkBridge();
+        if (bridge != null && bridge.tcpTransport().isBound()) {
+            try {
+                FrameCodec.Frame frame = FrameCodec.decode(payload);
+                bridge.tcpTransport().send(frame.packetType(), frame.flags(), frame.requestId(), frame.body());
+                return;
+            } catch (IOException ex) {
+                ClientDiagnostics.warn("Failed to forward frame over TCP: " + ex.getMessage());
+            }
+        }
         try {
             PjbClientMod.LOGGER.info("Sending client_mod C2S len={} payload_hex={}", payload.length, hexPreview(payload, 32));
         } catch (Exception t) {
             PjbClientMod.LOGGER.info("Sending client_mod C2S len=" + payload.length);
         }
         ClientPlayNetworking.send(new BridgePayload(payload));
+    }
+
+    public ClientTcpTransport tcpTransport() {
+        return tcp;
+    }
+
+    /** Status payload captured by a probe, for server-list display/debugging. */
+    public static java.util.Map<String, Object> lastServerStatus() {
+        return ServerStatusProbe.StatusHolder.get();
     }
 
     public void sendPacket(net.minecraft.entity.player.PlayerEntity player, int packetType, int flags, Map<String, Object> body) {
