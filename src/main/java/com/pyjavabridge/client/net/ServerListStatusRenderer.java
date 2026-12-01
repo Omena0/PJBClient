@@ -14,6 +14,9 @@ import java.util.Map;
  * Minecraft classes so it is unit-testable.
  */
 public final class ServerListStatusRenderer {
+    /** The vanilla server-list entry only has room for two MOTD lines. */
+    public static final int MAX_MOTD_LINES = 2;
+
     private ServerListStatusRenderer() {
     }
 
@@ -29,7 +32,7 @@ public final class ServerListStatusRenderer {
                 if (lines > 0) combined = combined.append(Text.literal("\n"));
                 combined = combined.append(parseLine(line));
                 lines++;
-                if (lines == 4) break;
+                if (lines == MAX_MOTD_LINES) break;
             }
             if (lines == 1) return parseLine(list.get(0));
             if (lines > 0) return combined;
@@ -90,11 +93,7 @@ public final class ServerListStatusRenderer {
             Integer start = rgb(gradient.get("from"));
             Integer end = rgb(gradient.get("to"));
             if (start != null && end != null) {
-                double angle = number(gradient.get("angle"), 0.0);
-                double t = position;
-                if (Math.abs(Math.cos(Math.toRadians(angle))) < 0.01) t = 0.0;
-                else if (Math.cos(Math.toRadians(angle)) < 0) t = 1.0 - t;
-                style = style.withColor(TextColor.fromRgb(lerpRgb(start, end, t)));
+                style = style.withColor(TextColor.fromRgb(lerpRgb(start, end, position)));
             }
         }
         return style;
@@ -102,10 +101,6 @@ public final class ServerListStatusRenderer {
 
     private static boolean bool(Object value) {
         return value instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(value));
-    }
-
-    private static double number(Object value, double fallback) {
-        return value instanceof Number n ? n.doubleValue() : fallback;
     }
 
     private static Integer rgb(Object value) {
@@ -143,7 +138,7 @@ public final class ServerListStatusRenderer {
             for (Object line : list) {
                 String text = stripComponent(line);
                 if (!text.isBlank()) lines.add(text);
-                if (lines.size() == 4) break;
+                if (lines.size() == MAX_MOTD_LINES) break;
             }
         }
         if (lines.isEmpty()) {
@@ -151,7 +146,7 @@ public final class ServerListStatusRenderer {
             if (motd != null) {
                 for (String line : stripComponent(motd).split("\\n", -1)) {
                     if (!line.isBlank()) lines.add(line);
-                    if (lines.size() == 4) break;
+                    if (lines.size() == MAX_MOTD_LINES) break;
                 }
             }
         }
@@ -173,7 +168,7 @@ public final class ServerListStatusRenderer {
         String base64 = text.startsWith("data:image/png;base64,") ? text.substring("data:image/png;base64,".length()) : text;
         try {
             byte[] png = java.util.Base64.getDecoder().decode(base64);
-            return isValidPng(png) && png.length <= 4_000_000 ? png : null;
+            return isValidPng(png, 2048, 512) && png.length <= 4_000_000 ? png : null;
         } catch (IllegalArgumentException ex) {
             return null;
         }
@@ -193,6 +188,10 @@ public final class ServerListStatusRenderer {
     }
 
     static boolean isValidPng(byte[] bytes) {
+        return isValidPng(bytes, 512, 512);
+    }
+
+    static boolean isValidPng(byte[] bytes, int maxWidth, int maxHeight) {
         if (bytes == null || bytes.length < 24) return false;
         int[] signature = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
         for (int i = 0; i < signature.length; i++) {
@@ -200,7 +199,7 @@ public final class ServerListStatusRenderer {
         }
         int width = ((bytes[16] & 0xFF) << 24) | ((bytes[17] & 0xFF) << 16) | ((bytes[18] & 0xFF) << 8) | (bytes[19] & 0xFF);
         int height = ((bytes[20] & 0xFF) << 24) | ((bytes[21] & 0xFF) << 16) | ((bytes[22] & 0xFF) << 8) | (bytes[23] & 0xFF);
-        return width > 0 && height > 0 && width <= 512 && height <= 512;
+        return width > 0 && height > 0 && width <= maxWidth && height <= maxHeight;
     }
 
     private static String stripComponent(Object value) {

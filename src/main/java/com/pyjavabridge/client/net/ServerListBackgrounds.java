@@ -9,61 +9,76 @@ import net.minecraft.util.Identifier;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Full-item background images for proto-v2 server-list entries. */
+/** Server-list banner and icon images for proto-v2 entries, drawn by PJB rather than vanilla. */
 public final class ServerListBackgrounds {
+    /** GUI draws are batched; a texture must outlive the frames that may still reference it. */
+    private static final long RETIRE_DELAY_MS = 2_000L;
     private static final Map<String, Slot> SLOTS = new ConcurrentHashMap<>();
     private static final Map<String, Slot> ICONS = new ConcurrentHashMap<>();
-    private static final Queue<Identifier> RETIRED = new ConcurrentLinkedQueue<>();
+    private static final Queue<Retired> RETIRED = new ConcurrentLinkedQueue<>();
     private static final AtomicInteger NEXT_ID = new AtomicInteger();
 
     private ServerListBackgrounds() {
     }
 
     public static void put(String address, byte[] png) {
-        if (address == null || address.isBlank()) return;
-        Slot old = png == null ? SLOTS.remove(address) : SLOTS.put(address, new Slot(png));
-        if (old != null && old.texture != null) RETIRED.add(old.texture);
+        replace(SLOTS, address, png);
     }
 
-    /** Draws the entry background on the render thread. Returns true when drawn. */
     public static void putIcon(String address, byte[] png) {
-        if (address == null || address.isBlank()) return;
-        Slot old = png == null ? ICONS.remove(address) : ICONS.put(address, new Slot(png));
-        if (old != null && old.texture != null) RETIRED.add(old.texture);
-    }
-
-    /** Draws the proto-v2 icon at its native size, replacing the vanilla 64x64 favicon path. */
-    public static boolean drawIcon(DrawContext context, String address, int x, int y, int size) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        drainRetired(client);
-        Slot slot = address == null ? null : ICONS.get(address);
-        if (slot == null || slot.failed || size <= 0) return false;
-        if (slot.texture == null && !register(client, slot)) return false;
-        context.drawTexture(RenderPipelines.TRANSLUCENT, slot.texture, x, y, 0.0f, 0.0f, size, size,
-                slot.imageWidth, slot.imageHeight);
-        return true;
+        replace(ICONS, address, png);
     }
 
     public static boolean draw(DrawContext context, String address, int x, int y, int width, int height) {
         MinecraftClient client = MinecraftClient.getInstance();
         drainRetired(client);
-        Slot slot = address == null ? null : SLOTS.get(address);
+        return drawSlot(client, context, address == null ? null : SLOTS.get(address), x, y, width, height);
+    }
+
+    /** Draws the proto-v2 icon at its native size, replacing the vanilla default icon. */
+    public static boolean drawIcon(DrawContext context, String address, int x, int y, int size) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        drainRetired(client);
+        return drawSlot(client, context, address == null ? null : ICONS.get(address), x, y, size, size);
+    }
+
+    private static boolean drawSlot(MinecraftClient client, DrawContext context, Slot slot,
+            int x, int y, int width, int height) {
         if (slot == null || slot.failed || width <= 0 || height <= 0) return false;
         if (slot.texture == null && !register(client, slot)) return false;
-        context.drawTexture(RenderPipelines.TRANSLUCENT, slot.texture, x, y, 0.0f, 0.0f, width, height,
-                slot.imageWidth, slot.imageHeight);
+        context.drawTexture(RenderPipelines.GUI_TEXTURED, slot.texture, x, y, 0.0f, 0.0f, width, height,
+                slot.imageWidth, slot.imageHeight, slot.imageWidth, slot.imageHeight);
         return true;
     }
 
+    private static void replace(Map<String, Slot> map, String address, byte[] png) {
+        if (address == null || address.isBlank()) return;
+        if (png == null) {
+            Slot removed = map.remove(address);
+            if (removed != null) retire(removed);
+            return;
+        }
+        Slot current = map.get(address);
+        if (current != null && Arrays.equals(current.png, png)) return;
+        Slot old = map.put(address, new Slot(png));
+        if (old != null) retire(old);
+    }
+
+    private static void retire(Slot slot) {
+        if (slot.texture != null) RETIRED.add(new Retired(slot.texture, System.currentTimeMillis()));
+    }
+
     private static boolean register(MinecraftClient client, Slot slot) {
-        try (NativeImage image = NativeImage.read(new ByteArrayInputStream(slot.png))) {
-            Identifier id = Identifier.of("pjb", "server_bg_" + NEXT_ID.incrementAndGet());
+        try {
+            NativeImage image = NativeImage.read(new ByteArrayInputStream(slot.png));
+            Identifier id = Identifier.of("pjb", "server_list_" + NEXT_ID.incrementAndGet());
             client.getTextureManager().registerTexture(id, new NativeImageBackedTexture(id::toString, image));
             slot.imageWidth = image.getWidth();
             slot.imageHeight = image.getHeight();
@@ -76,8 +91,15 @@ public final class ServerListBackgrounds {
     }
 
     private static void drainRetired(MinecraftClient client) {
-        Identifier id;
-        while ((id = RETIRED.poll()) != null) client.getTextureManager().destroyTexture(id);
+        long now = System.currentTimeMillis();
+        Retired head;
+        while ((head = RETIRED.peek()) != null && now - head.at() >= RETIRE_DELAY_MS) {
+            RETIRED.poll();
+            client.getTextureManager().destroyTexture(head.id());
+        }
+    }
+
+    private record Retired(Identifier id, long at) {
     }
 
     private static final class Slot {

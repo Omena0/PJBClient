@@ -93,6 +93,7 @@ public class PjbClientMod implements ClientModInitializer {
 
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> RUNTIME.renderHud(drawContext, tickDelta));
         ClientTickEvents.END_CLIENT_TICK.register(RUNTIME::tick);
+        com.pyjavabridge.client.net.ServerListTestHook.register();
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (!(screen instanceof net.minecraft.client.gui.screen.multiplayer.AddServerScreen add)) return;
             net.minecraft.client.network.ServerInfo entry =

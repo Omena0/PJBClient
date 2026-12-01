@@ -95,14 +95,13 @@ public class FabricClientManager implements AutoCloseable {
         cmd.add("./gradlew");
         cmd.add(":runClient");
         cmd.add("--console=plain");
-        // Use the repo-supported Quick Play path (configures Loom runClient args).
-        cmd.add("-PquickPlayMultiplayer=127.0.0.1:" + serverPort);
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(clientModDir);
         pb.redirectErrorStream(false);
 
         pb.environment().put("PJB_TEST_MODE", "1");
+        pb.environment().put("PJB_SERVER_LIST_TEST", "127.0.0.1:" + serverPort);
         if (headless) {
             String existingDisplay = System.getenv("DISPLAY");
             pb.environment().put("DISPLAY",

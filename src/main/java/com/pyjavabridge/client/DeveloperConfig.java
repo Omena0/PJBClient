@@ -13,8 +13,8 @@ public final class DeveloperConfig {
     private static volatile boolean developerMode = false;
     private static volatile Path path;
     private static volatile int statusProbeTimeoutMs = 500;
-    private static volatile long statusPositiveTtlSeconds = 300;
-    private static volatile long statusNegativeTtlSeconds = 300;
+    private static volatile long statusPositiveTtlSeconds = 30;
+    private static volatile long statusNegativeTtlSeconds = 5;
     private static volatile int tcpMaxRetries = 5;
     private static volatile int tcpConnectTimeoutMs = 3000;
 

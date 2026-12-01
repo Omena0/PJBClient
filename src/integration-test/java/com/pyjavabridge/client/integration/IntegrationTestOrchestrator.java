@@ -165,6 +165,7 @@ public class IntegrationTestOrchestrator {
 
             tests.add(new ProtocolRobustnessIntegrationTest(server, client));
             tests.add(new PermissionRevocationIntegrationTest(server, client));
+            tests.add(new ServerListIntegrationTest(server, client));
             tests.add(new CapabilityMatrixIntegrationTest(server, client));
 
             int total = 0;

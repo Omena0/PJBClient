@@ -21,6 +21,8 @@ import java.util.Map;
 /** Replaces the vanilla server-list ping when a cached proto-v2 status exists. */
 @Mixin(MultiplayerServerListPinger.class)
 public class ServerListPingerMixin {
+    private static final java.util.Set<String> IN_FLIGHT = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     @Inject(method = "add", at = @At("HEAD"), cancellable = true, require = 0)
     private void pjbProbeServerEntry(ServerInfo entry, Runnable saver, Runnable pingCallback,
             NetworkingBackend backend, CallbackInfo ci) {
@@ -32,20 +34,6 @@ public class ServerListPingerMixin {
         ServerStatusCache.Entry cached = ServerStatusCache.get(key);
         Map<String, Object> body = ServerStatusProbe.StatusHolder.get();
         boolean haveBody = body.get("_address") instanceof String bodyKey && bodyKey.equals(key);
-        if ((cached == null || (cached.state() == ServerStatusCache.State.SUPPORTED && !haveBody))) {
-            // The list refresh is the point where an open proto-v2 server must
-            // replace the vanilla ping. Probe now with a strict bound so the
-            // first refresh already uses the custom status.
-            try {
-                ServerStatusProbe.probe(host, port, DeveloperConfig.statusProbeTimeoutMs(),
-                        DeveloperConfig.statusPositiveTtlSeconds(), DeveloperConfig.statusNegativeTtlSeconds())
-                        .get(DeveloperConfig.statusProbeTimeoutMs() + 500L, java.util.concurrent.TimeUnit.MILLISECONDS);
-            } catch (Exception ignored) {
-            }
-            cached = ServerStatusCache.get(key);
-            body = ServerStatusProbe.StatusHolder.get();
-            haveBody = body.get("_address") instanceof String bodyKey && bodyKey.equals(key);
-        }
         if (cached != null && cached.state() == ServerStatusCache.State.SUPPORTED && haveBody) {
             apply(entry, body);
             if (pingCallback != null) pingCallback.run();
@@ -53,7 +41,24 @@ public class ServerListPingerMixin {
             ci.cancel();
             return;
         }
-        // CLOSED/INCOMPATIBLE (or no status body): let the vanilla pinger run.
+        // Never block the render thread on a probe. Unknown or stale servers keep
+        // the vanilla ping; a supported answer updates this entry when it arrives.
+        if (cached == null || cached.state() == ServerStatusCache.State.SUPPORTED) {
+            probeAsync(entry, host, port, key);
+        }
+    }
+
+    private static void probeAsync(ServerInfo entry, String host, int port, String key) {
+        if (!IN_FLIGHT.add(key)) return;
+        ServerStatusProbe.probe(host, port, DeveloperConfig.statusProbeTimeoutMs(),
+                DeveloperConfig.statusPositiveTtlSeconds(), DeveloperConfig.statusNegativeTtlSeconds())
+                .whenComplete((result, error) -> {
+                    IN_FLIGHT.remove(key);
+                    if (error != null || result == null || result.state() != ServerStatusCache.State.SUPPORTED) return;
+                    Map<String, Object> fresh = ServerStatusProbe.StatusHolder.get();
+                    if (!(fresh.get("_address") instanceof String bodyKey) || !bodyKey.equals(key)) return;
+                    net.minecraft.client.MinecraftClient.getInstance().execute(() -> apply(entry, fresh));
+                });
     }
 
     private static void apply(ServerInfo entry, Map<String, Object> body) {
@@ -66,5 +71,6 @@ public class ServerListPingerMixin {
         accessor.pjb$setVersion(Text.literal("PJB"));
         accessor.pjb$setPing(1L);
         com.pyjavabridge.client.net.ServerListBackgrounds.putIcon(entry.address, ServerListStatusRenderer.favicon(body));
+        com.pyjavabridge.client.net.ServerListStatusTracker.markApplied(entry.address);
     }
 }

@@ -56,7 +56,7 @@ public final class Renderer {
             int y = toScreenY(image.y(), height);
             int w = (int) Math.round(normalizedLength(image.width(), width));
             int h = (int) Math.round(normalizedLength(image.height(), height));
-            drawContext.drawTexture(RenderPipelines.TRANSLUCENT, image.texture(), x, y, 0.0f, 0.0f, w, h, w, h);
+            drawContext.drawTexture(RenderPipelines.GUI_TEXTURED, image.texture(), x, y, 0.0f, 0.0f, w, h, w, h);
         }
 
         // 3D projected primitives
@@ -120,7 +120,7 @@ public final class Renderer {
             if (point == null) continue;
             int w = (int) Math.round(normalizedLength(image.width(), width));
             int h = (int) Math.round(normalizedLength(image.height(), height));
-            drawContext.drawTexture(RenderPipelines.TRANSLUCENT, image.texture(), point.x, point.y, 0.0f, 0.0f, w, h, w, h);
+            drawContext.drawTexture(RenderPipelines.GUI_TEXTURED, image.texture(), point.x, point.y, 0.0f, 0.0f, w, h, w, h);
         }
         // Render UI menus on top
         renderMenus(runtime, drawContext, width, height);
@@ -212,13 +212,13 @@ public final class Renderer {
                     if (mic.texture != null) {
                         int w = cw;
                         int h = ch;
-                        drawContext.drawTexture(RenderPipelines.TRANSLUCENT, mic.texture, cx, cy, 0.0f, 0.0f, w, h, w, h);
+                        drawContext.drawTexture(RenderPipelines.GUI_TEXTURED, mic.texture, cx, cy, 0.0f, 0.0f, w, h, w, h);
                     }
                 } else if (c instanceof ClientRuntime.IconButtonComponent ibc) {
                     drawContext.fill(cx, cy, cx + cw, cy + ch, 0xFF2A2A2A);
                     if (ibc.texture != null) {
                         int sz = Math.min(cw, ch) - 4;
-                        drawContext.drawTexture(RenderPipelines.TRANSLUCENT, ibc.texture, cx + 2, cy + 2, 0.0f, 0.0f, sz, sz, sz, sz);
+                        drawContext.drawTexture(RenderPipelines.GUI_TEXTURED, ibc.texture, cx + 2, cy + 2, 0.0f, 0.0f, sz, sz, sz, sz);
                     }
                     if (ibc.text != null && !ibc.text.isEmpty()) drawContext.drawText(tr, ibc.text, cx + Math.max(4, (cw - tr.getWidth(ibc.text))/2), cy + Math.max(2, (ch - tr.fontHeight)/2), 0xFFFFFF, false);
                 } else if (c instanceof ClientRuntime.ToggleComponent tc) {

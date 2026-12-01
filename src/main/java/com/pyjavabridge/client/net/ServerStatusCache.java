@@ -1,6 +1,7 @@
 package com.pyjavabridge.client.net;
 
 import com.pyjavabridge.client.ClientDiagnostics;
+import com.pyjavabridge.client.DeveloperConfig;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -59,7 +60,10 @@ public final class ServerStatusCache {
         Entry entry = entries.get(key);
         if (entry == null) return null;
         long ageSeconds = (System.currentTimeMillis() - entry.checkedAtMs()) / 1000L;
-        return ageSeconds >= entry.ttlSeconds() ? null : entry;
+        long ttl = entry.state() == State.SUPPORTED
+                ? DeveloperConfig.statusPositiveTtlSeconds()
+                : DeveloperConfig.statusNegativeTtlSeconds();
+        return ageSeconds >= ttl ? null : entry;
     }
 
     public static void put(String key, Entry entry) {

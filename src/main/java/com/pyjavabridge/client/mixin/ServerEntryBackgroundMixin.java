@@ -19,9 +19,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ServerEntryBackgroundMixin {
     private static final int ICON_SIZE = 32;
 
-    @Inject(method = "draw(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/util/Identifier;)V",
+    @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIZF)V",
             at = @At("HEAD"), require = 0)
-    private void pjbDrawBackground(DrawContext context, int x, int y, Identifier textureId, CallbackInfo ci) {
+    private void pjbDrawBackground(DrawContext context, int mouseX, int mouseY, boolean hovered, float tickDelta, CallbackInfo ci) {
         MultiplayerServerListWidget.ServerEntry self = self();
         ServerInfo server = self.getServer();
         if (server == null) return;
@@ -29,11 +29,13 @@ public abstract class ServerEntryBackgroundMixin {
     }
 
     @Inject(method = "draw(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/util/Identifier;)V",
-            at = @At("RETURN"), require = 0)
+            at = @At("HEAD"), require = 0, cancellable = true)
     private void pjbDrawIcon(DrawContext context, int x, int y, Identifier textureId, CallbackInfo ci) {
         ServerInfo server = self().getServer();
         if (server == null) return;
-        ServerListBackgrounds.drawIcon(context, server.address, x, y, ICON_SIZE);
+        if (ServerListBackgrounds.drawIcon(context, server.address, x, y, ICON_SIZE)) {
+            ci.cancel();
+        }
     }
 
     private MultiplayerServerListWidget.ServerEntry self() {
