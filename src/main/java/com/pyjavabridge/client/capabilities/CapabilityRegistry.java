@@ -31,7 +31,7 @@ public class CapabilityRegistry {
 
         if (!context.hasCapability(capability)) {
             ClientDiagnostics.warn("Permission denied for capability: {} granted={} required={}", capability, context.grantedCapabilities(), capability);
-            return context.fail("Missing permission for capability: " + capability, "PERMISSION_DENIED");
+            throw new CapabilityPermissionException(capability);
         }
 
         try {

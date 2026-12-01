@@ -43,7 +43,11 @@ public class ClientPacketRouter {
 
     public java.util.Map<String, Object> invokeCapability(String capability, java.util.Map<String, Object> args) {
         commandContext.setGrantedCapabilities(new java.util.ArrayList<>(permissions.snapshot()));
-        return capabilityRegistry.invoke(capability, commandContext, args == null ? java.util.Map.of() : args);
+        try {
+            return capabilityRegistry.invoke(capability, commandContext, args == null ? java.util.Map.of() : args);
+        } catch (com.pyjavabridge.client.capabilities.CapabilityPermissionException denied) {
+            return commandContext.fail(denied.getMessage(), "PERMISSION_DENIED");
+        }
     }
 
     public byte[] route(byte[] frameBytes) throws IOException {
@@ -88,7 +92,12 @@ public class ClientPacketRouter {
         }
         commandContext.setGrantedCapabilities(new java.util.ArrayList<>(permissions.snapshot()));
         ClientDiagnostics.debug("capability request {} args={} req={}", capability, args, frame.requestId());
-        Map<String, Object> response = capabilityRegistry.invoke(capability, commandContext, args);
+        Map<String, Object> response;
+        try {
+            response = capabilityRegistry.invoke(capability, commandContext, args);
+        } catch (com.pyjavabridge.client.capabilities.CapabilityPermissionException denied) {
+            response = commandContext.fail(denied.getMessage(), "PERMISSION_DENIED");
+        }
         Object status = response == null ? null : response.get("status");
         if ("ok".equals(status)) {
             ClientDiagnostics.capabilitySuccess(capability, response == null ? null : response.get("result"));

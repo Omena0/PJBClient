@@ -227,6 +227,10 @@ public class FabricClientManager implements AutoCloseable {
         return logsDir;
     }
 
+    public Path getLatestLogPath() {
+        return clientModDir.toPath().resolve("run").resolve("logs").resolve("latest.log");
+    }
+
     public java.nio.file.Path getLatestLog() {
         return clientModDir.toPath().resolve("run").resolve("logs").resolve("latest.log");
     }
