@@ -7,6 +7,7 @@ import com.pyjavabridge.client.net.ServerStatusCache;
 import com.pyjavabridge.client.net.ServerStatusProbe;
 import net.minecraft.client.network.MultiplayerServerListPinger;
 import net.minecraft.client.network.ServerInfo;
+import net.minecraft.network.NetworkingBackend;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ServerListPingerMixin {
     @Inject(method = "add", at = @At("HEAD"), require = 0)
     private void pjbProbeServerEntry(ServerInfo entry, Runnable saver, Runnable pingCallback,
-            Object backend, CallbackInfo ci) {
+            NetworkingBackend backend, CallbackInfo ci) {
         if (entry == null || entry.address == null || entry.address.isBlank()) return;
         String host = ClientTcpTransport.hostOf(entry.address);
         int port = ClientTcpTransport.portOf(entry.address);
