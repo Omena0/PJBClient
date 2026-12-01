@@ -318,6 +318,8 @@ public class ClientRuntime {
 
     private final ConcurrentLinkedQueue<Map<String, Object>> outboundData = new ConcurrentLinkedQueue<>();
 
+    private final MicManager microphone = new MicManager(this);
+
     private final Map<String, RegisteredScript> scripts = new ConcurrentHashMap<>();
 
     // UI menus keyed by handle
@@ -791,6 +793,10 @@ public class ClientRuntime {
 
     public void enqueueOutbound(Map<String, Object> payload) {
         outboundData.add(payload);
+    }
+
+    public MicManager mic() {
+        return microphone;
     }
 
     public boolean networkCustomRecvSubscribed() {
