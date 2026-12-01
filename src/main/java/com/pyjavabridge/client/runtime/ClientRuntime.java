@@ -815,19 +815,27 @@ public class ClientRuntime {
         // Always register a lightweight, non-modal permission prompt entry.
         // Full-screen GUI prompts were deliberately removed in favor of
         // chat-based packet-driven negotiation.
-        PermissionPrompt previous = permissionPrompts.get(requestId);
-        PermissionPrompt prompt = new PermissionPrompt(requestId, List.copyOf(capabilities), reason == null ? "" : reason, rememberDefault,
-                previous == null ? callback : previous.callback);
-        permissionPrompts.put(requestId, prompt);
-        if (previous != null && activePermissionPrompt != null && activePermissionPrompt == requestId) {
-            showPermissionPromptScreen(requestId);
-            return;
-        }
-        if (activePermissionPrompt == null) {
-            showPermissionPromptScreen(requestId);
-        } else {
-            permissionPromptQueue.add(requestId);
-        }
+        net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
+        if (mc == null) return;
+        final List<String> promptCaps = List.copyOf(capabilities);
+        final String promptReason = reason == null ? "" : reason;
+        final boolean promptRemember = rememberDefault;
+        final java.util.function.BiConsumer<Boolean, Boolean> promptCallback = callback;
+        mc.execute(() -> {
+            PermissionPrompt previous = permissionPrompts.get(requestId);
+            PermissionPrompt prompt = new PermissionPrompt(requestId, promptCaps, promptReason, promptRemember,
+                    previous == null ? promptCallback : previous.callback);
+            permissionPrompts.put(requestId, prompt);
+            if (previous != null && activePermissionPrompt != null && activePermissionPrompt == requestId) {
+                showPermissionPromptScreen(requestId);
+                return;
+            }
+            if (activePermissionPrompt == null) {
+                showPermissionPromptScreen(requestId);
+            } else {
+                permissionPromptQueue.add(requestId);
+            }
+        });
     }
 
     /**
@@ -1392,27 +1400,6 @@ public class ClientRuntime {
     }
 
     private record ScreenPoint(int x, int y) {
-    }
-
-    private static final class PermissionPrompt {
-        final int requestId;
-        final List<String> capabilities;
-        final String reason;
-        final long createdAt;
-        volatile boolean remember;
-        volatile boolean lastY = false;
-        volatile boolean lastN = false;
-        volatile boolean lastR = false;
-        final BiConsumer<Boolean, Boolean> callback;
-
-        PermissionPrompt(int requestId, List<String> capabilities, String reason, boolean remember, BiConsumer<Boolean, Boolean> callback) {
-            this.requestId = requestId;
-            this.capabilities = capabilities;
-            this.reason = reason;
-            this.remember = remember;
-            this.createdAt = System.currentTimeMillis();
-            this.callback = callback;
-        }
     }
 
     public record Line2D(double x1, double y1, double x2, double y2, double width, int color) {
