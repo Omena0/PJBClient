@@ -15,7 +15,9 @@ public final class network {
 
     public static void acceptIncomingData(ClientRuntime runtime, Map<String, Object> body) {
         runtime.setLastIncomingCustomData(body);
-        if (!runtime.networkCustomRecvSubscribed()) {
+        String incomingChannel = body == null || body.get("channel") == null ? "" : String.valueOf(body.get("channel"));
+        boolean audioChannel = "audio_stream_chunk".equals(incomingChannel) || "audio_stream_control".equals(incomingChannel);
+        if (!runtime.networkCustomRecvSubscribed() && !audioChannel) {
             return;
         }
 
@@ -110,6 +112,10 @@ public final class network {
                 }
             } catch (Exception ex) {
                 PjbClientMod.LOGGER.warn("Failed to process custom_recv channel {}: {}", channel, ex.getMessage());
+            }
+
+            if (!runtime.networkCustomRecvSubscribed()) {
+                return;
             }
 
             // Dispatch to all running scripts' handlers for the "custom_recv" event.

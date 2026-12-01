@@ -197,7 +197,7 @@ public final class MicManager {
                         if (shouldSend && !microphoneMuted) {
                             Map<String, Object> payload = new LinkedHashMap<>();
                             payload.put("stream_id", streamId);
-                            payload.put("data", out);
+                            payload.put("data_b64", java.util.Base64.getEncoder().encodeToString(out));
                             runtime.enqueueOutbound(Map.of("channel", "microphone_chunk", "payload", payload));
                         }
 
