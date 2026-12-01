@@ -1,6 +1,7 @@
 package com.pyjavabridge.client.net;
 
 import com.pyjavabridge.client.ClientDiagnostics;
+import com.pyjavabridge.client.PjbClientMod;
 import com.pyjavabridge.client.runtime.ClientRuntime;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ServerInfo;
@@ -99,6 +100,9 @@ public final class ClientTcpTransport {
                 throw new IOException("Session bind failed: " + body);
             }
             bound = true;
+            if (PjbClientMod.networkBridge() != null) {
+                PjbClientMod.networkBridge().markServerContacted();
+            }
             ClientDiagnostics.info("TCP play session bound for " + hello.get("name"));
             ClientDiagnostics.scriptInfo("Connected over proto-v2 TCP.");
             while (running.get() && !newSocket.isClosed()) {

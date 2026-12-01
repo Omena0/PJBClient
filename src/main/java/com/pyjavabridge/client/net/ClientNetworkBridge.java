@@ -302,6 +302,10 @@ public class ClientNetworkBridge {
         return tcp;
     }
 
+    public void markServerContacted() {
+        serverContacted = true;
+    }
+
     /** Status payload captured by a probe, for server-list display/debugging. */
     public static java.util.Map<String, Object> lastServerStatus() {
         return ServerStatusProbe.StatusHolder.get();
