@@ -28,6 +28,7 @@ public class ServerListPingerMixin {
         String host = ClientTcpTransport.hostOf(entry.address);
         int port = ClientTcpTransport.portOf(entry.address);
         String key = ServerStatusCache.key(host, port);
+        if (com.pyjavabridge.client.ClientServerSettings.isDisabled(key)) return;
         ServerStatusCache.Entry cached = ServerStatusCache.get(key);
         Map<String, Object> body = ServerStatusProbe.StatusHolder.get();
         boolean haveBody = body.get("_address") instanceof String bodyKey && bodyKey.equals(key);

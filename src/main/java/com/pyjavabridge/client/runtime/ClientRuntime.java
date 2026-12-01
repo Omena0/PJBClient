@@ -336,6 +336,8 @@ public class ClientRuntime {
 
     // Active permission prompts keyed by request id
     private final Map<Integer, PermissionPrompt> permissionPrompts = new ConcurrentHashMap<>();
+    private final java.util.Deque<Integer> permissionPromptQueue = new java.util.concurrent.ConcurrentLinkedDeque<>();
+    private volatile Integer activePermissionPrompt = null;
 
     private volatile boolean networkCustomRecvSubscribed = false;
     private volatile Map<String, Object> lastIncomingCustomData = Map.of();
@@ -815,10 +817,10 @@ public class ClientRuntime {
         // chat-based packet-driven negotiation.
         PermissionPrompt prompt = new PermissionPrompt(requestId, List.copyOf(capabilities), reason == null ? "" : reason, rememberDefault, callback);
         permissionPrompts.put(requestId, prompt);
-        net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
-        if (mc != null) {
-            mc.execute(() -> mc.setScreen(new com.pyjavabridge.client.gui.PermissionScreen(
-                    requestId, prompt.capabilities, prompt.reason, prompt.remember)));
+        if (activePermissionPrompt == null) {
+            showPermissionPromptScreen(requestId);
+        } else {
+            permissionPromptQueue.add(requestId);
         }
     }
 
@@ -836,7 +838,23 @@ public class ClientRuntime {
         } catch (Throwable t) {
             // ignore
         }
+        if (activePermissionPrompt != null && activePermissionPrompt == requestId) {
+            activePermissionPrompt = null;
+            Integer next = permissionPromptQueue.poll();
+            if (next != null) showPermissionPromptScreen(next);
+        }
         return p.capabilities == null ? List.of() : List.copyOf(p.capabilities);
+    }
+
+    private void showPermissionPromptScreen(int requestId) {
+        PermissionPrompt prompt = permissionPrompts.get(requestId);
+        if (prompt == null) return;
+        activePermissionPrompt = requestId;
+        net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
+        if (mc != null) {
+            mc.execute(() -> mc.setScreen(new com.pyjavabridge.client.gui.PermissionScreen(
+                    requestId, prompt.capabilities, prompt.reason, prompt.remember)));
+        }
     }
 
     public void tick(MinecraftClient client) {
@@ -930,15 +948,11 @@ public class ClientRuntime {
                 boolean rNow = GLFW.glfwGetKey(windowHandle, GLFW.GLFW_KEY_R) == GLFW.GLFW_PRESS;
 
                 if (yNow && !prompt.lastY) {
-                    // Accept
-                    permissionPrompts.remove(prompt.requestId);
-                    prompt.callback.accept(true, prompt.remember);
+                    com.pyjavabridge.client.PjbClientMod.sendPermissionDecision(prompt.requestId, true, prompt.remember);
                     continue;
                 }
                 if (nNow && !prompt.lastN) {
-                    // Deny
-                    permissionPrompts.remove(prompt.requestId);
-                    prompt.callback.accept(false, prompt.remember);
+                    com.pyjavabridge.client.PjbClientMod.sendPermissionDecision(prompt.requestId, false, prompt.remember);
                     continue;
                 }
                 if (rNow && !prompt.lastR) {

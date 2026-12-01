@@ -55,6 +55,10 @@ public final class ClientTcpTransport {
         int minecraftPort = portOf(info.address);
         int port = minecraftPort + 1;
         serverKey = ServerStatusCache.key(host, minecraftPort);
+        if (com.pyjavabridge.client.ClientServerSettings.isDisabled(serverKey)) {
+            connecting.set(false);
+            return;
+        }
         running.set(true);
         Thread thread = new Thread(() -> runSession(client, host, port), "pjb-tcp-session");
         thread.setDaemon(true);

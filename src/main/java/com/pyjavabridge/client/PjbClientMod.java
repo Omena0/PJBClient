@@ -48,6 +48,7 @@ public class PjbClientMod implements ClientModInitializer {
         DeveloperConfig.load();
         com.pyjavabridge.client.net.ServerStatusCache.load();
         ClientPermissionStore.load();
+        ClientServerSettings.load();
         com.pyjavabridge.client.net.ClientScriptCache.load();
         com.pyjavabridge.client.net.ClientResourceCache.load();
         COMMAND_CONTEXT = new CommandContext(RUNTIME, CAPABILITY_REGISTRY);
@@ -92,6 +93,17 @@ public class PjbClientMod implements ClientModInitializer {
 
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> RUNTIME.renderHud(drawContext, tickDelta));
         ClientTickEvents.END_CLIENT_TICK.register(RUNTIME::tick);
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (!(screen instanceof net.minecraft.client.gui.screen.multiplayer.AddServerScreen add)) return;
+            net.minecraft.client.network.ServerInfo entry =
+                    ((com.pyjavabridge.client.mixin.AddServerScreenAccessor) add).pjb$getServer();
+            if (entry == null) return;
+            net.fabricmc.fabric.api.client.screen.v1.Screens.getButtons(screen).add(
+                    net.minecraft.client.gui.widget.ButtonWidget.builder(
+                            net.minecraft.text.Text.literal("Permissions"),
+                            button -> client.setScreen(new com.pyjavabridge.client.gui.ServerPermissionsScreen(screen, entry)))
+                            .dimensions(width / 2 - 100, height - 52, 200, 20).build());
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             try { SANDBOX_MANAGER.destroyAll(); } catch (Throwable ignored) {}
             PERMISSION_MANAGER.clear();

@@ -63,7 +63,7 @@ public final class PermissionScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        // super.render() renders the background; rendering it here too triggers
+        super.render(context, mouseX, mouseY, delta);
         // Minecraft's "Can only blur once per frame" crash.
         int center = this.width / 2;
         context.drawCenteredTextWithShadow(this.textRenderer, this.title, center, 35, 0xFFFFFF);
@@ -72,7 +72,6 @@ public final class PermissionScreen extends Screen {
             context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(line), center, y, 0xD0D0D0);
             y += 12;
         }
-        super.render(context, mouseX, mouseY, delta);
     }
 
     @Override

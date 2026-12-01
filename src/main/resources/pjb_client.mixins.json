@@ -6,7 +6,8 @@
   "refmap": "pjb_client-refmap.json",
   "client": [
     "ServerListPingerMixin",
-    "ServerInfoAccessor"
+    "ServerInfoAccessor",
+    "AddServerScreenAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
