@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class PaperServerManager implements AutoCloseable {
     private static final String STARTED_MARKER = "Done";
     private static final String ENABLED_MARKER = "PyJavaBridge";
-    private static final String CHANNEL_MARKER = "Client mod packet bridge enabled";
+    private static final String CHANNEL_MARKER = "Client mod TCP transport listening on";
 
     private final File serverDir;
     private final File paperJar;
