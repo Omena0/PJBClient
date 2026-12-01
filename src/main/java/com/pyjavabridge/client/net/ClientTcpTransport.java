@@ -69,18 +69,17 @@ public final class ClientTcpTransport {
             InputStream in = newSocket.getInputStream();
             socket = newSocket;
             output = out;
-            Map<String, Object> statusBody = ServerStatusProbe.StatusHolder.get();
-            String nonce = statusBody.get("_address") instanceof String address && address.equals(serverKey)
-                    && statusBody.get("nonce") instanceof String value ? value : "";
-            if (nonce.isEmpty()) {
-                // The join-time probe is authoritative for availability but may not
-                // have retained the nonce; request a fresh one on the same port.
-                try (Socket statusSocket = new Socket()) {
-                    statusSocket.connect(new InetSocketAddress(host, port), 3000);
-                    statusSocket.setSoTimeout(3000);
-                    TcpCodec.writeFrame(statusSocket.getOutputStream(), TcpCodec.encode(PacketTypes.STATUS_REQUEST, 0, 1,
-                            Map.of("client", Map.of("version", "pjb_client", "protocol", TcpCodec.TCP_PROTOCOL_VERSION))));
-                    byte[] statusFrame = TcpCodec.readFrame(statusSocket.getInputStream());
+            // Every join session needs a fresh nonce. A server-list probe may
+            // have cached one from before a server restart/reload, and nonces are
+            // single-use, so never reuse the display-status holder here.
+            String nonce = "";
+            try (Socket statusSocket = new Socket()) {
+                statusSocket.connect(new InetSocketAddress(host, port), 3000);
+                statusSocket.setSoTimeout(3000);
+                TcpCodec.writeFrame(statusSocket.getOutputStream(), TcpCodec.encode(PacketTypes.STATUS_REQUEST, 0, 1,
+                        Map.of("client", Map.of("version", "pjb_client", "protocol", TcpCodec.TCP_PROTOCOL_VERSION))));
+                byte[] statusFrame = TcpCodec.readFrame(statusSocket.getInputStream());
+                if (statusFrame != null) {
                     TcpCodec.Decoded status = TcpCodec.decode(statusFrame);
                     if (status.body().get("nonce") instanceof String fresh) nonce = fresh;
                 }
