@@ -271,18 +271,21 @@ public class SandboxManager {
         if (mc == null || mc.player == null) throw new RuntimeException("NO_PLAYER");
         if (op.equals("player.get")) {
             String field = String.valueOf(args.get("field"));
-            if (!permissionManager.has("player." + field)) throw new RuntimeException("PERMISSION_DENIED");
+            String required = "player." + field;
+            if (!permissionManager.has(required)) throw new RuntimeException("PERMISSION_DENIED: " + required);
             return getPlayerField(mc, field);
         }
         if (op.equals("player.set")) {
             String field = String.valueOf(args.get("field"));
-            if (!permissionManager.has("player._rw." + field)) throw new RuntimeException("PERMISSION_DENIED");
+            String required = "player._rw." + field;
+            if (!permissionManager.has(required)) throw new RuntimeException("PERMISSION_DENIED: " + required);
             setPlayerField(mc, field, args.get("value"));
             return Map.of("status", "ok");
         }
         if (op.equals("player.call")) {
             String method = String.valueOf(args.get("method"));
-            if (!permissionManager.has("player." + method)) throw new RuntimeException("PERMISSION_DENIED");
+            String required = "player." + method;
+            if (!permissionManager.has(required)) throw new RuntimeException("PERMISSION_DENIED: " + required);
             Object a = args.get("args");
             List<Object> alist = a instanceof List ? (List<Object>) a : new ArrayList<>();
             if ("getPos".equals(method)) return getPlayerField(mc, "pos");
