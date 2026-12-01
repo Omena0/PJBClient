@@ -66,8 +66,31 @@ public final class ClientTcpTransport {
     }
 
     private void runSession(MinecraftClient client, String host, int port) {
+        int maxRetries = com.pyjavabridge.client.DeveloperConfig.tcpMaxRetries();
+        long delay = 500L;
+        try {
+            for (int attempt = 0; attempt <= maxRetries && running.get(); attempt++) {
+                if (attempt > 0) {
+                    ClientDiagnostics.info("Retrying TCP session in " + delay + "ms (attempt " + attempt + "/" + maxRetries + ")");
+                    Thread.sleep(delay);
+                    delay = Math.min(delay * 2, 5_000L);
+                }
+                if (runSessionAttempt(client, host, port)) return;
+                if (client.getNetworkHandler() == null || client.getCurrentServerEntry() == null) return;
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } finally {
+            bound = false;
+            running.set(false);
+            connecting.set(false);
+        }
+    }
+
+    private boolean runSessionAttempt(MinecraftClient client, String host, int port) {
         try (Socket newSocket = new Socket()) {
-            newSocket.connect(new InetSocketAddress(host, port), 3000);
+            newSocket.connect(new InetSocketAddress(host, port),
+                    com.pyjavabridge.client.DeveloperConfig.tcpConnectTimeoutMs());
             newSocket.setSoTimeout(60000);
             OutputStream out = newSocket.getOutputStream();
             InputStream in = newSocket.getInputStream();
@@ -78,7 +101,7 @@ public final class ClientTcpTransport {
             // single-use, so never reuse the display-status holder here.
             String nonce = "";
             try (Socket statusSocket = new Socket()) {
-                statusSocket.connect(new InetSocketAddress(host, port), 3000);
+                statusSocket.connect(new InetSocketAddress(host, port), com.pyjavabridge.client.DeveloperConfig.tcpConnectTimeoutMs());
                 statusSocket.setSoTimeout(3000);
                 TcpCodec.writeFrame(statusSocket.getOutputStream(), TcpCodec.encode(PacketTypes.STATUS_REQUEST, 0, 1,
                         Map.of("client", Map.of("version", "pjb_client", "protocol", TcpCodec.TCP_PROTOCOL_VERSION))));
@@ -123,12 +146,12 @@ public final class ClientTcpTransport {
                             replyFrame.requestId(), replyFrame.body()));
                 }
             }
+            return true;
         } catch (Exception ex) {
-            if (running.get()) ClientDiagnostics.warn("TCP session ended: " + ex.getMessage());
+            if (running.get()) ClientDiagnostics.warn("TCP session attempt failed: " + ex.getMessage());
+            return false;
         } finally {
             bound = false;
-            running.set(false);
-            connecting.set(false);
             try {
                 if (socket != null) socket.close();
             } catch (IOException ignored) {

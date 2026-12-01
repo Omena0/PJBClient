@@ -15,6 +15,8 @@ public final class DeveloperConfig {
     private static volatile int statusProbeTimeoutMs = 500;
     private static volatile long statusPositiveTtlSeconds = 300;
     private static volatile long statusNegativeTtlSeconds = 300;
+    private static volatile int tcpMaxRetries = 5;
+    private static volatile int tcpConnectTimeoutMs = 3000;
 
     private DeveloperConfig() {
     }
@@ -38,6 +40,8 @@ public final class DeveloperConfig {
             statusProbeTimeoutMs = readInt(compact, "probe_timeout_ms", statusProbeTimeoutMs);
             statusPositiveTtlSeconds = readInt(compact, "cache_ttl_seconds", (int) statusPositiveTtlSeconds);
             statusNegativeTtlSeconds = readInt(compact, "negative_cache_ttl_seconds", (int) statusNegativeTtlSeconds);
+            tcpMaxRetries = readInt(compact, "max_retries", tcpMaxRetries);
+            tcpConnectTimeoutMs = readInt(compact, "connect_timeout_ms", tcpConnectTimeoutMs);
         } catch (IOException ex) {
             PjbClientMod.LOGGER.warn("Could not load {}; developer mode disabled", FILE_NAME, ex);
         }
@@ -63,6 +67,14 @@ public final class DeveloperConfig {
 
     public static long statusNegativeTtlSeconds() {
         return statusNegativeTtlSeconds;
+    }
+
+    public static int tcpMaxRetries() {
+        return tcpMaxRetries;
+    }
+
+    public static int tcpConnectTimeoutMs() {
+        return tcpConnectTimeoutMs;
     }
 
     private static int readInt(String compact, String key, int fallback) {
