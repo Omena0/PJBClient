@@ -157,14 +157,16 @@ public final class SandboxHost {
         // this V8ValueObject after extracting its functions deadlocks Javet.
         V8ValueObject bundle = runtime.getExecutor(loader).execute();
         {
+            // Keep these V8 function wrappers alive for the process lifetime;
+            // closing them invalidates the functions used by the host loop.
             V8Value runJsVal = bundle.get("runJs");
-            if (runJsVal != null) { runJsFn = (V8ValueFunction) runJsVal; runJsVal.close(); }
+            if (runJsVal != null) runJsFn = (V8ValueFunction) runJsVal;
             V8Value runWasmVal = bundle.get("runWasm");
-            if (runWasmVal != null) { runWasmFn = (V8ValueFunction) runWasmVal; runWasmVal.close(); }
+            if (runWasmVal != null) runWasmFn = (V8ValueFunction) runWasmVal;
             V8Value dispatchVal = bundle.get("dispatch");
-            if (dispatchVal != null) { dispatchFn = (V8ValueFunction) dispatchVal; dispatchVal.close(); }
+            if (dispatchVal != null) dispatchFn = (V8ValueFunction) dispatchVal;
             V8Value tickVal = bundle.get("tick");
-            if (tickVal != null) { tickFn = (V8ValueFunction) tickVal; tickVal.close(); }
+            if (tickVal != null) tickFn = (V8ValueFunction) tickVal;
         }
     }
 
