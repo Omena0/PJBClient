@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.pyjavabridge.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "refmap": "pjb_client-refmap.json",
+  "client": [
+    "ServerListPingerMixin",
+    "ServerInfoAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
