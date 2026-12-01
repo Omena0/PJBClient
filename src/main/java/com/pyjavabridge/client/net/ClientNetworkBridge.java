@@ -7,8 +7,6 @@ import com.pyjavabridge.client.runtime.ClientRuntime;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -43,36 +41,6 @@ public class ClientNetworkBridge {
     }
 
     public void initialize() {
-        PayloadTypeRegistry.playS2C().register(BridgePayload.ID, BridgePayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(BridgePayload.ID, BridgePayload.CODEC);
-
-        ClientPlayNetworking.registerGlobalReceiver(BridgePayload.ID, (payload, context) -> {
-            context.client().execute(() -> {
-                try {
-                    byte[] in = payload.data();
-                    serverContacted = true;
-                    try {
-                        PjbClientMod.LOGGER.debug("Received client_mod packet S2C len={} payload_hex={}", in.length, hexPreview(in, 32));
-                    } catch (Exception t) {
-                        PjbClientMod.LOGGER.debug("Received client_mod packet S2C len=" + in.length);
-                    }
-
-                    byte[] out = router.route(in);
-                    if (out != null && out.length > 0) {
-                        try {
-                            PjbClientMod.LOGGER.debug("Routing produced response len={} payload_hex={}", out.length, hexPreview(out, 32));
-                        } catch (Exception t) {
-                            PjbClientMod.LOGGER.debug("Routing produced response len=" + out.length);
-                        }
-
-                        sendRaw(out);
-                    }
-                } catch (Exception ex) {
-                    PjbClientMod.LOGGER.error("Failed to route client_mod packet", ex);
-                }
-            });
-        });
-
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             connected = true;
             ClientDiagnostics.info("client connected");
@@ -94,7 +62,7 @@ public class ClientNetworkBridge {
                     tcp.connect(client);
                     return;
                 } else {
-                    ClientDiagnostics.info("proto-v2 unavailable for " + key + ": " + cached.state() + "; using plugin messages");
+                    ClientDiagnostics.info("proto-v2 unavailable for " + key + ": " + cached.state());
                 }
             }
             ClientDiagnostics.info("client connected; sending HELLO_ACK");
@@ -291,12 +259,7 @@ public class ClientNetworkBridge {
                 ClientDiagnostics.warn("Failed to forward frame over TCP: " + ex.getMessage());
             }
         }
-        try {
-            PjbClientMod.LOGGER.debug("Sending client_mod C2S len={} payload_hex={}", payload.length, hexPreview(payload, 32));
-        } catch (Exception t) {
-            PjbClientMod.LOGGER.debug("Sending client_mod C2S len=" + payload.length);
-        }
-        ClientPlayNetworking.send(new BridgePayload(payload));
+        ClientDiagnostics.debug("Dropping client frame: TCP session is not bound");
     }
 
     public ClientTcpTransport tcpTransport() {

@@ -29,11 +29,11 @@ class ServerListStatusRendererTest {
     }
 
     @Test
-    void acceptsOnlyPngIconsWithin256Pixels() throws Exception {
+    void acceptsOnlyPngIconsWithin512Pixels() throws Exception {
         byte[] valid = png(128, 128);
         assertArrayEquals(valid, ServerListStatusRenderer.favicon(Map.of(
                 "favicon", java.util.Base64.getEncoder().encodeToString(valid))));
-        assertNull(ServerListStatusRenderer.favicon(Map.of("favicon", java.util.Base64.getEncoder().encodeToString(png(300, 300)))));
+        assertNull(ServerListStatusRenderer.favicon(Map.of("favicon", java.util.Base64.getEncoder().encodeToString(png(513, 513)))));
         assertNull(ServerListStatusRenderer.favicon(Map.of("favicon", "not-base64!!")));
         assertTrue(ServerListStatusRenderer.isValidPng(valid));
     }

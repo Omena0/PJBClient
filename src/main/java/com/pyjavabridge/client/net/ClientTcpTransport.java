@@ -103,8 +103,10 @@ public final class ClientTcpTransport {
             try (Socket statusSocket = new Socket()) {
                 statusSocket.connect(new InetSocketAddress(host, port), com.pyjavabridge.client.DeveloperConfig.tcpConnectTimeoutMs());
                 statusSocket.setSoTimeout(3000);
+                String username = client.getSession() == null ? "" : client.getSession().getUsername();
                 TcpCodec.writeFrame(statusSocket.getOutputStream(), TcpCodec.encode(PacketTypes.STATUS_REQUEST, 0, 1,
-                        Map.of("client", Map.of("version", "pjb_client", "protocol", TcpCodec.TCP_PROTOCOL_VERSION))));
+                        Map.of("username", username,
+                                "client", Map.of("version", "pjb_client", "protocol", TcpCodec.TCP_PROTOCOL_VERSION))));
                 byte[] statusFrame = TcpCodec.readFrame(statusSocket.getInputStream());
                 if (statusFrame != null) {
                     TcpCodec.Decoded status = TcpCodec.decode(statusFrame);

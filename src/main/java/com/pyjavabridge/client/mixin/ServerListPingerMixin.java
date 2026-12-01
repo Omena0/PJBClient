@@ -58,8 +58,7 @@ public class ServerListPingerMixin {
 
     private static void apply(ServerInfo entry, Map<String, Object> body) {
         ServerInfoAccessor accessor = (ServerInfoAccessor) entry;
-        List<String> lines = ServerListStatusRenderer.motdLines(body);
-        if (!lines.isEmpty()) accessor.pjb$setLabel(Text.literal(String.join("\n", lines)));
+        accessor.pjb$setLabel(ServerListStatusRenderer.motdText(body));
         // TCP protocol v2 is not the Minecraft protocol. Keep the client's
         // real game protocol so the entry is not marked incompatible.
         accessor.pjb$setProtocolVersion(net.minecraft.SharedConstants.getGameVersion().protocolVersion());
