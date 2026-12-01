@@ -260,12 +260,16 @@ public class ClientPacketRouter {
             if (metadata != null && metadata.get("capabilities") instanceof List<?> l) {
                 for (Object o : l) if (o != null) required.add(String.valueOf(o));
             }
-            boolean allowed = true;
+            List<String> missing = new ArrayList<>();
             for (String c : required) {
-                if (!permissions.has(c)) { allowed = false; break; }
+                if (!permissions.has(c)) missing.add(c);
             }
+            boolean allowed = missing.isEmpty();
             if (autoStart && allowed) {
                 try { sm.start(name); } catch (Exception ignored) {}
+            } else if (autoStart) {
+                ClientDiagnostics.scriptWarn("Script '%s' is waiting for permissions: %s. Request them before/after registration.",
+                        name, missing);
             }
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("status", "ok");
@@ -273,6 +277,7 @@ public class ClientPacketRouter {
             result.put("registered", true);
             result.put("started", autoStart && allowed);
             result.put("kind", kind);
+            if (!missing.isEmpty()) result.put("missing_capabilities", missing);
             return FrameCodec.encode(PacketTypes.SCRIPT_RESULT, 0, frame.requestId(), result);
         }
 
