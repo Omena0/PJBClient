@@ -22,6 +22,7 @@ public final class ClientTcpTransport {
     private final ClientPacketRouter router;
     private final ClientRuntime runtime;
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean connecting = new AtomicBoolean(false);
     private volatile Socket socket;
     private volatile OutputStream output;
     private volatile boolean bound;
@@ -42,6 +43,7 @@ public final class ClientTcpTransport {
 
     public void connect(MinecraftClient client) {
         if (client == null || client.getCurrentServerEntry() == null || isBound()) return;
+        if (!connecting.compareAndSet(false, true)) return;
         com.pyjavabridge.client.ClientDiagnostics.info("TCP connect requested for " + client.getCurrentServerEntry().address);
         ServerInfo info = client.getCurrentServerEntry();
         ServerStatusCache.Entry cached = ServerStatusCache.get(ServerStatusCache.key(hostOf(info.address), portOf(info.address)));
@@ -123,6 +125,7 @@ public final class ClientTcpTransport {
         } finally {
             bound = false;
             running.set(false);
+            connecting.set(false);
             try {
                 if (socket != null) socket.close();
             } catch (IOException ignored) {
