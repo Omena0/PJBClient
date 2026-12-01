@@ -67,6 +67,13 @@ public class PaperServerManager implements AutoCloseable {
         Path pluginDest = pluginsDir.resolve("pyjavabridge.jar");
         Files.copy(pluginJar.toPath(), pluginDest, StandardCopyOption.REPLACE_EXISTING);
 
+        // The harness server runs offline-mode (no Mojang auth). Opt in explicitly;
+        // the plugin refuses client-mod sessions on offline servers by default.
+        Path pluginDataDir = pluginsDir.resolve("PyJavaBridge");
+        Files.createDirectories(pluginDataDir);
+        Files.writeString(pluginDataDir.resolve("config.yml"),
+                "client-mod:\n  tcp:\n    allow-offline-mode: true\n", StandardCharsets.UTF_8);
+
         // Write eula.txt
         Files.writeString(serverDir.toPath().resolve("eula.txt"), "eula=true\n");
 
