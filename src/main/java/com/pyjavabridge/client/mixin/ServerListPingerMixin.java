@@ -29,20 +29,30 @@ public class ServerListPingerMixin {
         int port = ClientTcpTransport.portOf(entry.address);
         String key = ServerStatusCache.key(host, port);
         ServerStatusCache.Entry cached = ServerStatusCache.get(key);
-        if (cached != null && cached.state() == ServerStatusCache.State.SUPPORTED) {
-            Map<String, Object> body = ServerStatusProbe.StatusHolder.get();
-            if (body.get("_address") instanceof String bodyKey && bodyKey.equals(key)) {
-                apply(entry, body);
-                if (pingCallback != null) pingCallback.run();
-                ClientDiagnostics.debug("server-list using proto-v2 status for " + key);
-                ci.cancel();
-                return;
+        Map<String, Object> body = ServerStatusProbe.StatusHolder.get();
+        boolean haveBody = body.get("_address") instanceof String bodyKey && bodyKey.equals(key);
+        if ((cached == null || (cached.state() == ServerStatusCache.State.SUPPORTED && !haveBody))) {
+            // The list refresh is the point where an open proto-v2 server must
+            // replace the vanilla ping. Probe now with a strict bound so the
+            // first refresh already uses the custom status.
+            try {
+                ServerStatusProbe.probe(host, port, DeveloperConfig.statusProbeTimeoutMs(),
+                        DeveloperConfig.statusPositiveTtlSeconds(), DeveloperConfig.statusNegativeTtlSeconds())
+                        .get(DeveloperConfig.statusProbeTimeoutMs() + 500L, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (Exception ignored) {
             }
+            cached = ServerStatusCache.get(key);
+            body = ServerStatusProbe.StatusHolder.get();
+            haveBody = body.get("_address") instanceof String bodyKey && bodyKey.equals(key);
         }
-        if (cached != null) return;
-        ClientDiagnostics.debug("server-list refresh probing proto-v2 for " + key);
-        ServerStatusProbe.probe(host, port, DeveloperConfig.statusProbeTimeoutMs(),
-                DeveloperConfig.statusPositiveTtlSeconds(), DeveloperConfig.statusNegativeTtlSeconds());
+        if (cached != null && cached.state() == ServerStatusCache.State.SUPPORTED && haveBody) {
+            apply(entry, body);
+            if (pingCallback != null) pingCallback.run();
+            ClientDiagnostics.debug("server-list using proto-v2 status for " + key);
+            ci.cancel();
+            return;
+        }
+        // CLOSED/INCOMPATIBLE (or no status body): let the vanilla pinger run.
     }
 
     private static void apply(ServerInfo entry, Map<String, Object> body) {
