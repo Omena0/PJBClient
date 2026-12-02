@@ -32,8 +32,10 @@ public final class PermissionScreen extends Screen {
                 : "This server requests the following client permissions:");
         if (reason != null && !reason.isBlank()) text.append("\n\n").append(reason);
         text.append(scripts ? "\n\nRequested capabilities:" : "");
-        if (capabilities != null) {
+        if (capabilities != null && !capabilities.isEmpty()) {
             for (String capability : capabilities) text.append("\n- ").append(capability);
+        } else {
+            text.append("\n- (none)");
         }
         return text.toString();
     }
