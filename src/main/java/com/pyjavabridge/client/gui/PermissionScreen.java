@@ -7,6 +7,7 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 import java.util.List;
+import java.util.Objects;
 
 /** Resource-pack-style consent screen for client capabilities. */
 public final class PermissionScreen extends Screen {
@@ -16,22 +17,24 @@ public final class PermissionScreen extends Screen {
     private boolean remember;
 
     public PermissionScreen(int requestId, List<String> capabilities, String reason, boolean remember) {
-        super(Text.literal(capabilities != null && capabilities.contains("script.run")
+        super(Text.literal(Objects.toString(capabilities, "").contains("script.run")
                 ? "Allow this server to run scripts?" : "Client Mod Permissions"));
         this.requestId = requestId;
-        this.capabilities = List.copyOf(capabilities);
+        this.capabilities = capabilities == null ? List.of() : List.copyOf(capabilities);
         this.reason = reason == null ? "" : reason;
         this.remember = remember;
     }
 
     private String buildMessage() {
-        boolean scripts = capabilities.contains("script.run");
+        boolean scripts = capabilities != null && capabilities.contains("script.run");
         StringBuilder text = new StringBuilder(scripts
                 ? "This server wants to run client scripts on this Minecraft client.\nScripts run in a sandbox and only receive the permissions below."
                 : "This server requests the following client permissions:");
-        if (!reason.isBlank()) text.append("\n\n").append(reason);
+        if (reason != null && !reason.isBlank()) text.append("\n\n").append(reason);
         text.append(scripts ? "\n\nRequested capabilities:" : "");
-        for (String capability : capabilities) text.append("\n- ").append(capability);
+        if (capabilities != null) {
+            for (String capability : capabilities) text.append("\n- ").append(capability);
+        }
         return text.toString();
     }
 
@@ -64,11 +67,16 @@ public final class PermissionScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
-        // Minecraft's "Can only blur once per frame" crash.
+        // Guard against missing textRenderer (can happen during early init)
+        if (this.textRenderer == null) return;
         int center = this.width / 2;
         context.drawCenteredTextWithShadow(this.textRenderer, this.title, center, 35, 0xFFFFFF);
         int y = 60;
-        for (String line : buildMessage().split("\\n", -1)) {
+        String message = buildMessage();
+        if (message == null || message.isBlank()) {
+            message = "No permission details available.";
+        }
+        for (String line : message.split("\\n", -1)) {
             context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(line), center, y, 0xD0D0D0);
             y += 12;
         }
