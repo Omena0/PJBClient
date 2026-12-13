@@ -55,6 +55,7 @@ public final class ClientTcpTransport {
         ServerStatusCache.Entry cached = ServerStatusCache.get(ServerStatusCache.key(hostOf(info.address), portOf(info.address)));
         if (cached != null && cached.state() != ServerStatusCache.State.SUPPORTED) {
             ClientDiagnostics.info("Skipping TCP session: cached state " + cached.state() + " for " + info.address);
+            connecting.set(false);
             return;
         }
         String host = hostOf(info.address);
