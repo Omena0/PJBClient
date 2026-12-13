@@ -12,6 +12,9 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import com.pyjavabridge.client.net.SessionTokenPayload;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -57,6 +60,11 @@ public class PjbClientMod implements ClientModInitializer {
         registerCapabilities();
         packetRouter = new ClientPacketRouter(CAPABILITY_REGISTRY, COMMAND_CONTEXT, PERMISSION_MANAGER, SANDBOX_MANAGER);
         networkBridge = new ClientNetworkBridge(packetRouter, RUNTIME);
+        PayloadTypeRegistry.playS2C().register(SessionTokenPayload.ID, SessionTokenPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(SessionTokenPayload.ID, SessionTokenPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(SessionTokenPayload.ID, (payload, context) -> {
+            if (networkBridge != null) networkBridge.acceptSessionNonce(payload.token());
+        });
         networkBridge.initialize();
         RUNTIME.setPacketRouter(packetRouter);
         RUNTIME.setClientNetworkBridge(networkBridge);
