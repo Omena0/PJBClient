@@ -48,11 +48,16 @@ public final class ServerStatusProbe {
                 Map<String, Object> body = decoded.body() == null ? Map.of() : decoded.body();
                 Object protocolValue = body.get("protocol");
                 int protocol = protocolValue instanceof Number number ? number.intValue() : -1;
-                ServerStatusCache.State state = protocol == TcpCodec.TCP_PROTOCOL_VERSION
+                boolean hasSessionTokenChannel = body.get("features") instanceof java.util.List<?> features
+                        && features.contains("session-token-channel");
+                String incompatibility = protocol != TcpCodec.TCP_PROTOCOL_VERSION
+                        ? "protocol-mismatch"
+                        : hasSessionTokenChannel ? "" : "missing-session-token-channel";
+                ServerStatusCache.State state = incompatibility.isEmpty()
                         ? ServerStatusCache.State.SUPPORTED : ServerStatusCache.State.INCOMPATIBLE;
                 ServerStatusCache.Entry entry = new ServerStatusCache.Entry(
                         state, now, state == ServerStatusCache.State.SUPPORTED ? positiveTtl : negativeTtl,
-                        port, protocol, state == ServerStatusCache.State.INCOMPATIBLE ? "protocol-mismatch" : "");
+                        port, protocol, incompatibility);
                 ServerStatusCache.put(key, entry);
                 StatusHolder.set(key, body, decoded.requestId());
                 ClientDiagnostics.info("server-list probe " + key + " -> " + state + " protocol=" + protocol);
