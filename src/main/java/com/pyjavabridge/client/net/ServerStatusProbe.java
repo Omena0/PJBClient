@@ -32,10 +32,13 @@ public final class ServerStatusProbe {
                 String username = mc == null || mc.getSession() == null ? "" : mc.getSession().getUsername();
                 boolean hasSession = mc != null && mc.getSession() != null && mc.getSession().getUuidOrNull() != null;
                 java.util.UUID clientUuid = hasSession ? mc.getSession().getUuidOrNull() : null;
-                TcpCodec.writeFrame(out, TcpCodec.encode(PacketTypes.STATUS_REQUEST, 0, 1,
-                        Map.of("uuid", clientUuid,
-                                "username", username,
-                                "client", Map.of("version", "pjb_client", "protocol", TcpCodec.TCP_PROTOCOL_VERSION))));
+                Map<String, Object> statusRequest = new LinkedHashMap<>();
+                if (clientUuid != null) statusRequest.put("uuid", clientUuid.toString());
+                statusRequest.put("username", username);
+                statusRequest.put("client", Map.of(
+                        "version", "pjb_client",
+                        "protocol", TcpCodec.TCP_PROTOCOL_VERSION));
+                TcpCodec.writeFrame(out, TcpCodec.encode(PacketTypes.STATUS_REQUEST, 0, 1, statusRequest));
                 byte[] response = TcpCodec.readFrame(in);
                 if (response == null) throw new IOException("Status connection closed without a response");
                 TcpCodec.Decoded decoded = TcpCodec.decode(response);
