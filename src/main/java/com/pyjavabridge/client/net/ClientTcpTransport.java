@@ -5,6 +5,7 @@ import com.pyjavabridge.client.PjbClientMod;
 import com.pyjavabridge.client.runtime.ClientRuntime;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ServerInfo;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,6 +31,8 @@ public final class ClientTcpTransport {
     private volatile OutputStream output;
     private volatile boolean bound;
     private volatile String serverKey = "";
+    private final Object sessionNonceLock = new Object();
+    private volatile String pendingSessionNonce;
 
     public ClientTcpTransport(ClientPacketRouter router, ClientRuntime runtime) {
         this.router = router;
@@ -91,7 +94,12 @@ public final class ClientTcpTransport {
     }
 
     private boolean runSessionAttempt(MinecraftClient client, String host, int port) {
-        try (Socket newSocket = new Socket()) {
+        try {
+            String nonce = requestSessionNonce(client);
+            if (nonce == null || nonce.isEmpty()) {
+                throw new IOException("Server did not provide a session token over the Minecraft connection");
+            }
+            try (Socket newSocket = new Socket()) {
             newSocket.connect(new InetSocketAddress(host, port),
                     com.pyjavabridge.client.DeveloperConfig.tcpConnectTimeoutMs());
             newSocket.setSoTimeout(60000);
@@ -99,31 +107,6 @@ public final class ClientTcpTransport {
             InputStream in = newSocket.getInputStream();
             socket = newSocket;
             output = out;
-            // Every join session needs a fresh nonce. A server-list probe may
-            // have cached one from before a server restart/reload, and nonces are
-            // single-use, so never reuse the display-status holder here.
-            String nonce = "";
-            try (Socket statusSocket = new Socket()) {
-                statusSocket.connect(new InetSocketAddress(host, port), com.pyjavabridge.client.DeveloperConfig.tcpConnectTimeoutMs());
-                statusSocket.setSoTimeout(3000);
-                String username = client.getSession() == null ? "" : client.getSession().getUsername();
-                Map<String, Object> statusRequest = new LinkedHashMap<>();
-                statusRequest.put("username", username);
-                if (client.getSession() != null && client.getSession().getUuidOrNull() != null) {
-                    statusRequest.put("uuid", client.getSession().getUuidOrNull().toString());
-                }
-                statusRequest.put("client", Map.of(
-                        "version", "pjb_client",
-                        "protocol", TcpCodec.TCP_PROTOCOL_VERSION));
-                TcpCodec.writeFrame(statusSocket.getOutputStream(), TcpCodec.encode(
-                        PacketTypes.STATUS_REQUEST, 0, 1, statusRequest));
-                byte[] statusFrame = TcpCodec.readFrame(statusSocket.getInputStream());
-                if (statusFrame != null) {
-                    TcpCodec.Decoded status = TcpCodec.decode(statusFrame);
-                    if (status.body().get("nonce") instanceof String fresh) nonce = fresh;
-                }
-            }
-            if (nonce.isEmpty()) throw new IOException("Server did not issue a session nonce");
             Map<String, Object> hello = new LinkedHashMap<>();
             hello.put("name", client.getSession() == null ? "" : client.getSession().getUsername());
             hello.put("uuid", client.getSession() == null ? UUID.randomUUID().toString() : client.getSession().getUuidOrNull() == null
@@ -162,6 +145,7 @@ public final class ClientTcpTransport {
                 }
             }
             return true;
+            }
         } catch (Exception ex) {
             if (running.get()) ClientDiagnostics.warn("TCP session attempt failed: " + ex.getMessage());
             return false;
@@ -174,6 +158,42 @@ public final class ClientTcpTransport {
             }
             socket = null;
             output = null;
+        }
+    }
+
+    public void acceptSessionNonce(String nonce) {
+        if (nonce == null || !nonce.matches("[0-9a-f]{32}")) return;
+        synchronized (sessionNonceLock) {
+            pendingSessionNonce = nonce;
+            sessionNonceLock.notifyAll();
+        }
+    }
+
+    private String requestSessionNonce(MinecraftClient client) throws InterruptedException {
+        synchronized (sessionNonceLock) {
+            pendingSessionNonce = null;
+        }
+        client.execute(() -> {
+            try {
+                if (client.getNetworkHandler() != null) {
+                    ClientPlayNetworking.send(new SessionTokenPayload(""));
+                }
+            } catch (Throwable ex) {
+                ClientDiagnostics.warn("Could not request TCP session token: " + ex.getMessage());
+            }
+        });
+
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        synchronized (sessionNonceLock) {
+            while (running.get() && pendingSessionNonce == null) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0L) break;
+                long waitMs = Math.max(1L, Math.min(100L, TimeUnit.NANOSECONDS.toMillis(remaining)));
+                sessionNonceLock.wait(waitMs);
+            }
+            String nonce = pendingSessionNonce;
+            pendingSessionNonce = null;
+            return nonce;
         }
     }
 
@@ -200,6 +220,10 @@ public final class ClientTcpTransport {
     public void disconnect() {
         running.set(false);
         bound = false;
+        synchronized (sessionNonceLock) {
+            pendingSessionNonce = null;
+            sessionNonceLock.notifyAll();
+        }
         Socket sock = socket;
         socket = null;
         output = null;

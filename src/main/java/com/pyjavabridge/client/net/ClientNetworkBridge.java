@@ -40,6 +40,10 @@ public class ClientNetworkBridge {
         this(router, null);
     }
 
+    public void acceptSessionNonce(String nonce) {
+        tcp.acceptSessionNonce(nonce);
+    }
+
     public void initialize() {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             connected = true;
